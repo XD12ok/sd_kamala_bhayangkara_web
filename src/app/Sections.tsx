@@ -1,12 +1,13 @@
 "use client";
 
-import { useActionState, useEffect, useId, useState, type ReactNode } from "react";
+import { useActionState, useCallback, useEffect, useId, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { saveSpp, deleteSpp, catatBayarSpp, buatTagihanBulanan, saveSettings, saveAttendance, saveJadwal, deleteJadwal, saveCoach, deleteCoach, addEkskul, renameEkskul, deleteEkskul, saveMateri, deleteMateri, savePenilaian, deletePenilaian, saveInformasi, deleteInformasi, saveSheetSyncSettings, setupSpreadsheetNow, pushInitialSheetNow, syncSheetsNow, type ActionState } from "./actions";
 import { HARI, mAdd, todayLocal, rp, pl, fdt, sppStat, type Student, type Attendance, type Spp, type SppTagihanStatus, type Jadwal, type SiteSettings, type Materi, type Penilaian, type Informasi } from "@/lib/data";
 import { JENIS_SERT, certSvg, tglPanjang } from "@/lib/cert";
 import { DEFAULT_SCHOOL_LOGO } from "@/lib/logoData";
 import type { CoachInfo, SheetSyncSummary } from "@/lib/store";
-import { Award, Banknote, CalendarDays, CircleAlert, ClipboardList, Copy, Download, ExternalLink, MessageCircle, Pencil, Plus, Printer, Receipt, RefreshCw, Share2, Sheet, Trash2, Trophy, UserCheck, Users, Wallet, X } from "lucide-react";
+import { Award, Banknote, CalendarDays, ChevronDown, CircleAlert, ClipboardList, Copy, Download, ExternalLink, Eye, MessageCircle, Pencil, Plus, Printer, Receipt, RefreshCw, Share2, Sheet, Trash2, Trophy, UserCheck, Users, Wallet, X } from "lucide-react";
 
 export type RecapRow = Student & { H: number; I: number; S: number; A: number; total: number; persen: number };
 
@@ -56,7 +57,6 @@ function waNum(hp: string | undefined) {
 }
 
 const STATUS_LABEL: Record<string, string> = { H: "Hadir", I: "Izin", S: "Sakit", A: "Alpha" };
-const STATUS_ICON: Record<string, string> = { H: "✓", I: "×", S: "!", A: "×" };
 
 export function DeleteForm({ action, confirmText, children, className }: {
   action: (prev: ActionState | undefined, form: FormData) => Promise<ActionState>;
@@ -75,11 +75,25 @@ export function AbsenMuridSection({ students, attMap, tanggal, onChangeTanggal }
   const ekskuls = [...new Set(students.map((s) => s.ekskul).filter(Boolean))];
   const [branch, setBranch] = useState(ekskuls[0] || "");
   const [search, setSearch] = useState("");
-  const [openDropdown, setOpenDropdown] = useState<string | null>(null);
+  const [openStatus, setOpenStatus] = useState<string | null>(null);
   const [vals, setVals] = useState<Record<string, string>>(() =>
     Object.fromEntries(students.map((s) => [s._id, attMap.get(s._id) || "H"]))
   );
   const [state, action, pending] = useActionState(saveAttendance, undefined);
+
+  useEffect(() => {
+    if (!openStatus) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (!(e.target as HTMLElement).closest("[data-status-menu]")) setOpenStatus(null);
+    };
+    const onKeyDown = (e: KeyboardEvent) => { if (e.key === "Escape") setOpenStatus(null); };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [openStatus]);
 
   const branchStudents = students.filter((s) => !branch || s.ekskul === branch);
   const list = branchStudents.filter((s) => !search || s.nama.toLowerCase().includes(search.toLowerCase()));
@@ -87,79 +101,86 @@ export function AbsenMuridSection({ students, attMap, tanggal, onChangeTanggal }
   const hadir = rows.filter((r) => r.status === "H").length;
 
   return (
-    <section className="anim-fade-up mx-auto w-full max-w-[700px] rounded-[28px] border border-orange-500/40 bg-[var(--card)] p-5 shadow-sm sm:p-6">
-      <div className="mb-5">
-        <h1 className="text-3xl font-bold text-orange-500">Absen Murid</h1>
-        <p className="mt-1.5 text-sm text-orange-500/80">Kelola kehadiran murid ekstrakurikuler</p>
+    <>
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold text-[var(--card-fg)]">Absen Murid</h1>
+          <p className="text-sm text-[var(--card-muted)]">Kelola kehadiran murid ekstrakurikuler</p>
+        </div>
       </div>
 
-      <div className="mb-4 grid gap-3 sm:grid-cols-2">
-        <Field label={<span className="text-orange-500/90">Cabang Ekskul</span>}>
-          <select value={branch} onChange={(e) => { setBranch(e.target.value); setOpenDropdown(null); }} className={inp + " border-orange-500/40 text-orange-500"}>
-            {ekskuls.length === 0 ? <option value="">Tidak ada ekskul</option> : ekskuls.map((e) => <option key={e} value={e}>{e}</option>)}
-          </select>
-        </Field>
-        <Field label={<span className="text-orange-500/90">Tanggal</span>}>
-          <input type="date" value={tanggal} onChange={(e) => { if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) onChangeTanggal(e.target.value); }} className={inp + " border-orange-500/40 text-orange-500"} />
-        </Field>
+      <div className="mb-5 rounded-2xl border border-[var(--card-border)] bg-[var(--card)] p-4 shadow-sm">
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Field label="Cabang ekskul">
+            <select value={branch} onChange={(e) => setBranch(e.target.value)} className={inp}>
+              {ekskuls.length === 0 ? <option value="">Tidak ada ekskul</option> : ekskuls.map((e) => <option key={e} value={e}>{e}</option>)}
+            </select>
+          </Field>
+          <Field label="Tanggal">
+            <input type="date" value={tanggal} onChange={(e) => { if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) onChangeTanggal(e.target.value); }} className={inp} />
+          </Field>
+          <Field label="Cari murid">
+            <input type="text" placeholder="Nama murid..." value={search} onChange={(e) => setSearch(e.target.value)} className={inp} />
+          </Field>
+        </div>
       </div>
 
-      <div className="mb-4 flex h-11 items-center rounded-xl border border-orange-500/40 px-3">
-        <input type="text" placeholder="Cari murid..." value={search} onChange={(e) => setSearch(e.target.value)} className="min-w-0 flex-1 bg-transparent text-sm text-[var(--card-fg)] outline-none placeholder:text-orange-500/60" />
-        <span className="text-xl text-orange-500">⌕</span>
-      </div>
-
-      <form action={action}>
+      <form action={action} className="anim-fade-up rounded-2xl border border-[var(--card-border)] bg-[var(--card)] p-5 shadow-sm">
         <input type="hidden" name="tanggal" value={tanggal} />
         <input type="hidden" name="ekskul" value={branch} />
         <input type="hidden" name="rows" value={JSON.stringify(rows)} />
 
-        <div className="space-y-2.5">
-          {list.length === 0 ? (
-            <p className="rounded-xl border border-orange-500/30 py-8 text-center text-sm text-[var(--card-muted)]">Murid tidak ditemukan.</p>
-          ) : list.map((s) => {
-            const st = vals[s._id] || "H";
-            const opened = openDropdown === s._id;
-            return (
-              <div key={s._id} className="relative flex min-h-[65px] items-center justify-between gap-2 rounded-2xl border border-orange-500/40 bg-[var(--card)] p-2.5">
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold text-orange-500 break-words">{s.nama}</p>
-                  <p className="text-xs text-[var(--card-muted)]">{s.kelas}</p>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <div className="relative">
-                    <button type="button" onClick={() => setOpenDropdown(opened ? null : s._id)} className="press flex h-10 min-w-[95px] items-center justify-between gap-2 rounded-xl border border-orange-500/40 bg-[var(--card)] px-3 text-xs font-medium text-orange-500 hover:bg-orange-500/10">
-                      <span>{STATUS_LABEL[st]}</span><span className="text-sm">⌄</span>
-                    </button>
-                    {opened ? (
-                      <div className="absolute right-0 z-10 mt-1.5 w-28 rounded-xl border border-orange-500/40 bg-[var(--card)] p-1 shadow-lg">
-                        {(["H", "I", "S", "A"] as const).map((k) => (
-                          <button key={k} type="button" onClick={() => { setVals((v) => ({ ...v, [s._id]: k })); setOpenDropdown(null); }} className={`press block w-full rounded-lg px-3 py-2 text-left text-xs ${st === k ? "bg-orange-500/15 font-semibold text-orange-500" : "text-[var(--card-fg)] hover:bg-[var(--card-soft)]"}`}>
-                            {STATUS_LABEL[k]}
-                          </button>
-                        ))}
-                      </div>
-                    ) : null}
-                  </div>
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-orange-500/40 text-lg font-bold text-orange-500" title={STATUS_LABEL[st]}>{STATUS_ICON[st]}</div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        <h2 className="mb-3 text-base font-semibold text-[var(--card-fg)]">Daftar Kehadiran</h2>
+        <table className="w-full text-left text-sm">
+          <thead className="border-b border-[var(--card-border)] bg-[var(--card-soft)] text-xs uppercase tracking-wide text-[var(--card-muted)]">
+            <tr>{["No", "Nama", "Status"].map((h) => <th key={h} className="px-3 py-2">{h}</th>)}</tr>
+          </thead>
+          <tbody className="divide-y divide-[var(--card-border)]">
+            {list.length === 0 ? (
+              <tr><td colSpan={3} className="px-3 py-10 text-center text-[var(--card-muted)]">Murid tidak ditemukan.</td></tr>
+            ) : list.map((s, i) => {
+              const st = vals[s._id] || "H";
+              return (
+                <tr key={s._id} className="hover:bg-[var(--card-soft)]">
+                  <td className="px-3 py-2 text-[var(--card-muted)]">{i + 1}</td>
+                  <td className="px-3 py-2">
+                    <div className="font-medium text-[var(--card-fg)]">{s.nama}</div>
+                    <div className="text-xs text-[var(--card-muted)]">{s.kelas}</div>
+                  </td>
+                  <td className="relative px-3 py-2">
+                    <div data-status-menu className="relative w-36">
+                      <button type="button" aria-haspopup="listbox" aria-expanded={openStatus === s._id}
+                        onClick={() => setOpenStatus(openStatus === s._id ? null : s._id)}
+                        className="press flex w-full items-center justify-between gap-2 rounded-lg border border-[var(--card-border)] bg-[var(--card)] px-3 py-2 text-sm text-[var(--card-fg)] hover:bg-[var(--card-soft)]">
+                        <span>{STATUS_LABEL[st]}</span><ChevronDown className="h-4 w-4 shrink-0 text-[var(--card-muted)]" />
+                      </button>
+                      {openStatus === s._id ? (
+                        <div role="listbox" aria-label={`Status ${s.nama}`} className="absolute right-0 z-20 mt-1 w-36 rounded-xl border border-[var(--card-border)] bg-[var(--card)] p-1 shadow-lg">
+                          {(["H", "I", "S", "A"] as const).map((k) => (
+                            <button key={k} type="button" role="option" aria-selected={st === k}
+                              onClick={() => { setVals((v) => ({ ...v, [s._id]: k })); setOpenStatus(null); }}
+                              className={`press block w-full rounded-lg px-3 py-2 text-left text-sm ${st === k ? "bg-orange-500/10 font-semibold text-orange-500" : "text-[var(--card-fg)] hover:bg-[var(--card-soft)]"}`}>
+                              {STATUS_LABEL[k]}
+                            </button>
+                          ))}
+                        </div>
+                      ) : null}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        <p className="mt-3 text-xs text-[var(--card-muted)]">Total murid: {branchStudents.length} · Hadir: {hadir}</p>
 
-        <div className="mt-5 flex justify-between gap-3 border-t border-orange-500/25 pt-3 text-xs text-orange-500/80">
-          <span>Total murid: {branchStudents.length}</span>
-          <span>Hadir: {hadir}</span>
-        </div>
-
-        {state?.error ? <p className="mt-3 text-sm text-red-500">{state.error}</p> : null}
+        {state?.error ? <p className="mt-3 text-sm text-red-600">{state.error}</p> : null}
         {state?.ok ? <p className="mt-3 text-sm text-orange-500">Absensi tersimpan.</p> : null}
-        <button type="submit" disabled={pending || !branch || rows.length === 0} className="press mt-4 w-full rounded-xl bg-orange-500 px-4 py-3 text-sm font-bold text-white hover:bg-orange-600 disabled:opacity-50">
+        <button type="submit" disabled={pending || !branch || rows.length === 0} className={`${btn} mt-4 w-full sm:w-auto`}>
           {pending ? "Menyimpan..." : "Simpan Absensi"}
         </button>
       </form>
-    </section>
+    </>
   );
 }
 
@@ -892,6 +913,38 @@ function PenilaianForm({ students, materi, editing, presetSiswa, onClose }: { st
   );
 }
 
+function NilaiChart({ rows }: { rows: Penilaian[] }) {
+  if (rows.length === 0) return <span className="text-[var(--card-muted)]">-</span>;
+  const w = 240; const h = 72; const pad = 10;
+  const pts = rows.map((r, i) => {
+    const x = rows.length === 1 ? w / 2 : pad + (i * (w - pad * 2)) / (rows.length - 1);
+    const n = Math.max(0, Math.min(100, r.nilai));
+    const y = h - pad - (n / 100) * (h - pad * 2);
+    return { x, y, r, n };
+  });
+  const d = pts.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(" ");
+  return (
+    <div className="min-w-[180px]">
+      <svg viewBox={`0 0 ${w} ${h}`} className="h-[72px] w-full max-w-[240px]" role="img" aria-label={`Grafik nilai ${rows.length} materi`}>
+        <line x1={pad} y1={h - pad} x2={w - pad} y2={h - pad} stroke="var(--card-border)" />
+        <line x1={pad} y1={pad} x2={w - pad} y2={pad} stroke="var(--card-border)" strokeDasharray="3 3" opacity="0.6" />
+        <path d={d} fill="none" stroke="#f97316" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+        {pts.map((p) => (
+          <g key={p.r._id}>
+            <circle cx={p.x} cy={p.y} r="3.5" fill="#f97316" />
+            <text x={p.x} y={Math.max(9, p.y - 7)} textAnchor="middle" fontSize="8" fill="var(--card-muted)">{p.n}</text>
+            <title>{`${fdt(p.r.tanggal)} · ${p.r.judul}: ${p.n}`}</title>
+          </g>
+        ))}
+      </svg>
+      <div className="mt-0.5 flex max-w-[240px] justify-between gap-1 text-[9px] text-[var(--card-muted)]">
+        <span className="truncate">{rows[0].judul}</span>
+        {rows.length > 1 ? <span className="truncate text-right">{rows[rows.length - 1].judul}</span> : null}
+      </div>
+    </div>
+  );
+}
+
 export function PerkembanganSection({ students, penilaian, ekskulList }: { students: Student[]; penilaian: Penilaian[]; ekskulList: string[] }) {
   const [branch, setBranch] = useState("");
   const [bulan, setBulan] = useState("");
@@ -948,7 +1001,7 @@ export function PerkembanganSection({ students, penilaian, ekskulList }: { stude
         <div className="overflow-x-auto">
           <table className="w-full min-w-[860px] text-left text-sm">
             <thead className="border-b border-[var(--card-border)] bg-[var(--card-soft)] text-xs uppercase tracking-wide text-[var(--card-muted)]">
-              <tr>{["No", "Nama", "Kelas", "Ekskul", "Nilai per Materi", "Jml Materi", "Nilai Rata-rata", "Predikat"].map((h) => <th key={h} className="px-3 py-2">{h}</th>)}</tr>
+              <tr>{["No", "Nama", "Kelas", "Ekskul", "Grafik Perkembangan Nilai", "Jml Materi", "Nilai Rata-rata", "Predikat"].map((h) => <th key={h} className="px-3 py-2">{h}</th>)}</tr>
             </thead>
             <tbody className="divide-y divide-[var(--card-border)]">
               {perStudent.length === 0 ? <tr><td colSpan={8} className="px-3 py-10 text-center text-[var(--card-muted)]">Belum ada data siswa pada filter ini.</td></tr> : perStudent.map(({ s, mine, avg }, i) => (
@@ -957,17 +1010,8 @@ export function PerkembanganSection({ students, penilaian, ekskulList }: { stude
                   <td className="px-3 py-2.5 font-medium text-[var(--card-fg)]">{s.nama}</td>
                   <td className="px-3 py-2.5">{s.kelas}</td>
                   <td className="px-3 py-2.5">{s.ekskul}</td>
-                  <td className="max-w-md px-3 py-2.5">
-                    {mine.length === 0 ? <span className="text-[var(--card-muted)]">-</span> : (
-                      <div className="flex flex-wrap gap-1.5">
-                        {mine.map((p) => (
-                          <span key={p._id} title={`${fdt(p.tanggal)} · ${p.judul}: ${p.nilai}`} className="inline-flex items-center gap-1 rounded-lg bg-orange-500/10 px-2 py-0.5 text-xs text-[var(--card-fg)]">
-                            <span className="max-w-[11rem] truncate">{p.judul}</span>
-                            <b className="text-orange-500">{p.nilai}</b>
-                          </span>
-                        ))}
-                      </div>
-                    )}
+                  <td className="px-3 py-2.5">
+                    <NilaiChart rows={mine} />
                   </td>
                   <td className="px-3 py-2.5">{mine.length}</td>
                   <td className="px-3 py-2.5">
@@ -990,91 +1034,201 @@ export function PerkembanganSection({ students, penilaian, ekskulList }: { stude
   );
 }
 
-function StudentPicker({ recap, value, onChange }: { recap: { _id: string; nama: string; kelas: string; ekskul: string }[]; value: string; onChange: (v: string) => void }) {
+function downloadDocumentHtml(innerHtml: string, name: string, landscape: boolean) {
+  const css = [...document.styleSheets].flatMap((s) => {
+    try { return [...s.cssRules].map((r) => r.cssText); } catch { return []; }
+  }).join("\n");
+  const extra = landscape
+    ? "@page{size:A4 landscape;margin:0}body{margin:0;padding:12px;background:#fff}.cert-page{break-after:page;page-break-after:always}.cert-page:last-child{break-after:auto;page-break-after:auto}svg{width:100%;height:auto}"
+    : "@page{size:A4 portrait;margin:12mm}body{margin:0;padding:12px;background:#fff;color:#0f172a}.print-sheet{background:#fff!important;color:#0f172a!important;padding:0!important;--card:#fff;--card-fg:#0f172a;--card-muted:#475569;--card-border:#e2e8f0;--card-soft:#f8fafc}";
+  const html = `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${name}</title><style>${css}\n${extra}</style></head><body>${innerHtml}</body></html>`;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
+  a.download = name + ".html";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+}
+
+type PrintBatch = { nodes: ReactNode[]; mode: "print" | "download"; name: string };
+
+function SheetPrintHost({ batch, onDone }: { batch: PrintBatch | null; onDone: () => void }) {
+  useEffect(() => {
+    if (!batch) return;
+    const el = document.getElementById("sheetprint");
+    if (!el) return;
+    if (batch.mode === "download") {
+      downloadDocumentHtml(el.innerHTML, batch.name, false);
+      onDone();
+      return;
+    }
+    document.body.classList.remove("cert-print-mode");
+    document.body.classList.add("sheet-print-mode");
+    const t = setTimeout(() => {
+      window.print();
+      document.body.classList.remove("sheet-print-mode");
+      onDone();
+    }, 60);
+    return () => { clearTimeout(t); document.body.classList.remove("sheet-print-mode"); };
+  }, [batch, onDone]);
+  return batch ? createPortal(batch.nodes, document.getElementById("sheetprint")!) : null;
+}
+
+function DocumentTable({ items, title, subtitle, label, cabor, cabors, onChangeCabor, periode, onChangePeriode, showAllPeriodes, onLihat, onCetak, onCetakSemua, onUnduhSemua }: {
+  items: Student[]; title: string; subtitle: string; label: string;
+  cabor: string; cabors: string[]; onChangeCabor: (v: string) => void;
+  periode: string; onChangePeriode: (v: string) => void; showAllPeriodes: boolean;
+  onLihat: (s: Student) => void; onCetak: (s: Student) => void; onCetakSemua: () => void; onUnduhSemua: () => void;
+}) {
+  const list = items.filter((s) => !cabor || s.ekskul === cabor);
   return (
-    <label className="no-print block">
-      <span className="mb-1 block text-sm text-[var(--card-muted)]">Pilih siswa</span>
-      <select value={value} onChange={(e) => onChange(e.target.value)} className={inp + " w-72"}>
-        {recap.map((r) => <option key={r._id} value={r._id}>{r.nama} — {r.kelas} ({r.ekskul})</option>)}
-      </select>
-    </label>
+    <>
+      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold text-[var(--card-fg)]">{title}</h1>
+          <p className="text-sm text-[var(--card-muted)]">{subtitle}</p>
+        </div>
+      </div>
+      <div className="no-print mb-4 flex flex-wrap items-end gap-3 rounded-2xl border border-[var(--card-border)] bg-[var(--card)] p-4 shadow-sm">
+        <label className="block w-52">
+          <span className="mb-1 block text-xs text-[var(--card-muted)]">Cabang ekskul</span>
+          <select value={cabor} onChange={(e) => onChangeCabor(e.target.value)} className={inp}>
+            <option value="">Semua cabor</option>
+            {cabors.map((e) => <option key={e} value={e}>{e}</option>)}
+          </select>
+        </label>
+        <label className="block w-44">
+          <span className="mb-1 block text-xs text-[var(--card-muted)]">Periode</span>
+          <input type="month" value={periode} onChange={(e) => { if (/^\d{4}-\d{2}$/.test(e.target.value)) onChangePeriode(e.target.value); }} className={inp} />
+        </label>
+        {showAllPeriodes && periode ? <button type="button" onClick={() => onChangePeriode("")} className="press rounded-lg bg-[var(--card-soft)] px-3 py-2 text-sm font-medium text-orange-500 ring-1 ring-[var(--card-border)]">Semua periode</button> : null}
+        <div className="ml-auto flex flex-wrap gap-2">
+          <button type="button" onClick={onCetakSemua} disabled={list.length === 0} className={btn}><Printer className="mr-1.5 inline h-4 w-4" />Cetak Semua {label}</button>
+          <button type="button" onClick={onUnduhSemua} disabled={list.length === 0} className="press rounded-lg border border-[var(--card-border)] bg-[var(--card)] px-4 py-2 text-sm font-medium text-[var(--card-fg)] hover:bg-[var(--card-soft)] disabled:opacity-60"><Download className="mr-1.5 inline h-4 w-4" />Unduh Semua {label}</button>
+        </div>
+      </div>
+      <div className="no-print overflow-x-auto rounded-2xl border border-[var(--card-border)] bg-[var(--card)] shadow-sm">
+        <table className="w-full text-left text-sm">
+          <thead className="border-b border-[var(--card-border)] bg-[var(--card-soft)] text-xs uppercase tracking-wide text-[var(--card-muted)]">
+            <tr>{["No", "Nama", "Kelas", "Cabang Ekskul", "Aksi"].map((h) => <th key={h} className={`px-4 py-2.5 ${h === "Aksi" ? "text-right" : ""}`}>{h}</th>)}</tr>
+          </thead>
+          <tbody className="divide-y divide-[var(--card-border)]">
+            {list.length === 0 ? (
+              <tr><td colSpan={5} className="px-4 py-10 text-center text-[var(--card-muted)]">Belum ada data siswa.</td></tr>
+            ) : list.map((s, i) => (
+              <tr key={s._id} className="hover:bg-[var(--card-soft)]">
+                <td className="px-4 py-2.5 text-[var(--card-muted)]">{i + 1}</td>
+                <td className="px-4 py-2.5 font-medium text-[var(--card-fg)]">{s.nama}</td>
+                <td className="px-4 py-2.5">{s.kelas}</td>
+                <td className="px-4 py-2.5">{s.ekskul}</td>
+                <td className="px-4 py-2.5 text-right">
+                  <div className="flex justify-end gap-2">
+                    <button type="button" onClick={() => onLihat(s)} className="press inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--card-border)] bg-[var(--card)] px-3 py-1.5 text-xs font-medium text-[var(--card-fg)] hover:bg-[var(--card-soft)]"><Eye className="h-3.5 w-3.5" />Lihat {label}</button>
+                    <button type="button" onClick={() => onCetak(s)} className="press inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-orange-500 px-3 py-1.5 text-xs font-medium text-white hover:bg-orange-600"><Printer className="h-3.5 w-3.5" />Cetak {label}</button>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }
 
-export function RaportSection({ students, penilaian, settings }: { students: Student[]; penilaian: Penilaian[]; settings: SiteSettings }) {
-  const [selected, setSelected] = useState("");
-  const [bulan, setBulan] = useState("");
-  const st = students.find((x) => x._id === selected) || students[0];
-  const rows = st
-    ? penilaian.filter((p) => p.siswaId === st._id && (!bulan || p.tanggal.startsWith(bulan))).sort((a, b) => a.tanggal.localeCompare(b.tanggal))
-    : [];
+function RaportSheet({ st, penilaian, attendance, bulan, settings }: { st: Student; penilaian: Penilaian[]; attendance: Attendance[]; bulan: string; settings: SiteSettings }) {
+  const rows = penilaian.filter((p) => p.siswaId === st._id && (!bulan || p.tanggal.startsWith(bulan))).sort((a, b) => a.tanggal.localeCompare(b.tanggal));
+  // shortcut: absensi hanya dari bulan yang dimuat Dashboard; periode di luar jendela itu tidak muncul
+  const att = attendance.filter((a) => a.siswaId === st._id && (!bulan || a.tanggal.startsWith(bulan)));
+  const attCount = (k: Attendance["status"]) => att.filter((a) => a.status === k).length;
+  const attPersen = att.length ? Math.round(attCount("H") / att.length * 100) : 0;
   const avg = rows.length ? Math.round(rows.reduce((n, p) => n + p.nilai, 0) / rows.length) : null;
-  const max = rows.length ? Math.max(...rows.map((p) => p.nilai)) : null;
   const periodeLabel = bulan ? pl(bulan) : "Semua Periode";
 
   return (
+    <section className="print-sheet rounded-2xl border border-[var(--card-border)] bg-[var(--card)] p-6 shadow-sm sm:p-8">
+      <div className="border-b-2 border-[var(--card-border)] pb-4 text-center">
+        <p className="text-lg font-bold uppercase text-[var(--card-fg)]">{settings.namaSekolah}</p>
+        <p className="text-xs text-[var(--card-muted)]">{settings.alamat} · Tahun Pelajaran {settings.tahunAjaran}</p>
+        <p className="mt-3 inline-block rounded-full bg-orange-500/15 px-4 py-1 text-sm font-semibold text-orange-500">RAPORT EKSTRAKURIKULER</p>
+      </div>
+
+      <div className="mt-5 grid gap-x-6 text-sm sm:grid-cols-2">
+        {[["Nama Siswa", st.nama], ["Kelas", st.kelas], ["Cabang Ekskul", st.ekskul], ["Pelatih", st.pelatih || "-"], ["Periode", periodeLabel], ["Predikat", avg !== null ? predikat(avg) : "Belum Dinilai"]].map(([k, v]) => (
+          <div key={k} className="flex justify-between gap-3 border-b border-[var(--card-border)] py-2"><span className="text-[var(--card-muted)]">{k}</span><span className="font-medium text-[var(--card-fg)]">{v}</span></div>
+        ))}
+      </div>
+
+      <h3 className="mt-7 text-sm font-bold text-[var(--card-fg)]">A. Nilai Materi Latihan</h3>
+      <table className="mt-2 w-full border-collapse text-left text-sm">
+        <thead className="bg-[var(--card-soft)] text-xs uppercase tracking-wide text-[var(--card-muted)]">
+          <tr><th className="border border-[var(--card-border)] px-4 py-2">Nama Materi</th><th className="w-24 border border-[var(--card-border)] px-4 py-2">Nilai</th></tr>
+        </thead>
+        <tbody>
+          {rows.length === 0 ? (
+            <tr><td colSpan={2} className="border border-[var(--card-border)] px-4 py-8 text-center text-[var(--card-muted)]">Belum ada nilai materi untuk siswa ini pada periode tersebut.</td></tr>
+          ) : rows.map((p) => (
+            <tr key={p._id}>
+              <td className="border border-[var(--card-border)] px-4 py-2.5 font-medium text-[var(--card-fg)]">{p.judul}</td>
+              <td className="border border-[var(--card-border)] px-4 py-2.5 font-bold text-orange-500">{p.nilai}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      <h3 className="mt-7 text-sm font-bold text-[var(--card-fg)]">B. Ketidakhadiran</h3>
+      <table className="mt-2 w-full text-left text-sm">
+        <thead className="border-b border-[var(--card-border)] bg-[var(--card-soft)] text-xs uppercase tracking-wide text-[var(--card-muted)]">
+          <tr><th className="px-4 py-2">Keterangan</th><th className="w-32 px-4 py-2">Jumlah Hari</th></tr>
+        </thead>
+        <tbody className="divide-y divide-[var(--card-border)]">
+          {(["H", "I", "S", "A"] as const).map((k) => (
+            <tr key={k}><td className="px-4 py-2">{STATUS_LABEL[k]}</td><td className="px-4 py-2 font-medium text-[var(--card-fg)]">{attCount(k)}</td></tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="mt-2 text-xs text-[var(--card-muted)]">Total catatan: {att.length} hari · Persentase kehadiran: {attPersen}%</p>
+      <p className="mt-4 text-xs text-[var(--card-muted)]">Skala nilai 0–100 · Predikat: ≥90 Sangat Baik, ≥80 Baik, ≥70 Cukup, &lt;70 Perlu Perhatian.</p>
+
+      <div className="mt-10 grid grid-cols-2 gap-8 text-center text-xs text-[var(--card-muted)]">
+        <div><p>Pelatih Ekskul</p><div className="mb-2 h-16" /><p className="font-medium text-[var(--card-fg)]">{st.pelatih || "________________"}</p></div>
+        <div><p>Mengetahui, Kepala Sekolah</p><div className="mb-2 h-16" /><p className="font-medium text-[var(--card-fg)]">{settings.kepalaSekolah}</p></div>
+      </div>
+    </section>
+  );
+}
+
+export function RaportSection({ students, penilaian, attendance, settings }: { students: Student[]; penilaian: Penilaian[]; attendance: Attendance[]; settings: SiteSettings }) {
+  const [cabor, setCabor] = useState("");
+  const [bulan, setBulan] = useState("");
+  const [lihat, setLihat] = useState<Student | null>(null);
+  const [batch, setBatch] = useState<PrintBatch | null>(null);
+  const done = useCallback(() => setBatch(null), []);
+  const cabors = [...new Set(students.map((s) => s.ekskul).filter(Boolean))];
+  const list = students.filter((s) => !cabor || s.ekskul === cabor);
+  const sheet = (s: Student) => <RaportSheet st={s} penilaian={penilaian} attendance={attendance} bulan={bulan} settings={settings} />;
+  const runBatch = (mode: "print" | "download", target: Student[]) => setBatch({ nodes: target.map(sheet), mode, name: `Raport-${cabor || "Semua"}${bulan ? "-" + bulan : ""}` });
+
+  return (
     <>
-      <SectionHead title="Raport Ekskul" subtitle="Laporan nilai materi latihan per siswa berdasarkan penilaian pelatih" />
-      {students.length === 0 ? <section className="rounded-2xl border border-[var(--card-border)] bg-[var(--card)] p-8 text-center text-sm text-[var(--card-muted)]">Belum ada data siswa.</section> : (
-        <div className="space-y-4">
-          <div className="no-print flex flex-wrap items-end gap-3">
-            <StudentPicker recap={students} value={st?._id || ""} onChange={setSelected} />
-            <label className="block">
-              <span className="mb-1 block text-sm text-[var(--card-muted)]">Periode penilaian</span>
-              <input type="month" value={bulan} onChange={(e) => setBulan(e.target.value)} className={inp + " w-44"} />
-            </label>
-            {bulan ? <button type="button" onClick={() => setBulan("")} className="press rounded-lg bg-[var(--card-soft)] px-3 py-2 text-sm font-medium text-orange-500 ring-1 ring-[var(--card-border)]">Semua periode</button> : null}
+      <DocumentTable items={students} title="Raport Ekskul" subtitle="Laporan nilai materi dan ketidakhadiran per siswa" label="Rapor"
+        cabor={cabor} cabors={cabors} onChangeCabor={setCabor} periode={bulan} onChangePeriode={setBulan} showAllPeriodes
+        onLihat={setLihat} onCetak={(s) => runBatch("print", [s])}
+        onCetakSemua={() => runBatch("print", list)} onUnduhSemua={() => runBatch("download", list)} />
+      {lihat ? (
+        <div className="no-print fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto bg-black/50 p-4" onClick={(e) => { if (e.target === e.currentTarget) setLihat(null); }}>
+          <div className="anim-fade-up my-4 w-full max-w-3xl rounded-2xl border border-[var(--card-border)] bg-[var(--card)] shadow-xl">
+            <div className="flex items-center justify-between gap-3 border-b border-[var(--card-border)] px-5 py-3">
+              <p className="text-sm font-semibold text-[var(--card-fg)]">Rapor — {lihat.nama}</p>
+              <div className="flex gap-2">
+                <button type="button" onClick={() => runBatch("print", [lihat])} className={btn}><Printer className="mr-1.5 inline h-4 w-4" />Cetak Rapor</button>
+                <button type="button" onClick={() => setLihat(null)} aria-label="Tutup" className="press rounded-lg p-1.5 text-[var(--card-muted)] hover:bg-[var(--card-soft)]"><X className="h-5 w-5" /></button>
+              </div>
+            </div>
+            <div className="p-4 sm:p-6">{sheet(lihat)}</div>
           </div>
-          {st ? (
-            <section className="print-sheet anim-fade-up rounded-2xl border border-[var(--card-border)] bg-[var(--card)] p-6 shadow-sm sm:p-8">
-              <div className="border-b border-[var(--card-border)] pb-4 text-center">
-                <p className="text-lg font-bold text-[var(--card-fg)]">{settings.namaSekolah}</p>
-                <p className="text-xs text-[var(--card-muted)]">{settings.alamat} · Tahun Ajaran {settings.tahunAjaran}</p>
-                <p className="mt-3 inline-block rounded-full bg-orange-500/15 px-4 py-1 text-sm font-semibold text-orange-500">RAPORT NILAI MATERI EKSTRAKURIKULER</p>
-              </div>
-              <div className="mt-5 grid gap-3 text-sm sm:grid-cols-2">
-                {[["Nama Siswa", st.nama], ["Kelas", st.kelas], ["Cabang Ekskul", st.ekskul], ["Pelatih", st.pelatih || "-"], ["Periode", periodeLabel], ["Predikat", avg !== null ? predikat(avg) : "Belum Dinilai"]].map(([k, v]) => (
-                  <div key={k} className="flex justify-between gap-3 border-b border-[var(--card-border)] py-2"><span className="text-[var(--card-muted)]">{k}</span><span className="font-medium text-[var(--card-fg)]">{v}</span></div>
-                ))}
-              </div>
-              <div className="mt-6 grid grid-cols-3 gap-3">
-                {[["Rata-rata Nilai", avg !== null ? String(avg) : "-"], ["Materi Dinilai", String(rows.length)], ["Nilai Tertinggi", max !== null ? String(max) : "-"]].map(([k, v]) => (
-                  <div key={k} className="rounded-xl border border-[var(--card-border)] bg-[var(--card-soft)] p-3 text-center">
-                    <p className="text-xs text-[var(--card-muted)]">{k}</p>
-                    <p className="mt-1 text-2xl font-bold text-[var(--card-fg)]">{v}</p>
-                  </div>
-                ))}
-              </div>
-              <div className="mt-6 overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead className="border-b border-[var(--card-border)] bg-[var(--card-soft)] text-xs uppercase tracking-wide text-[var(--card-muted)]">
-                    <tr>{["No", "Tanggal", "Materi Latihan", "Nilai", "Predikat", "Catatan Pelatih"].map((h) => <th key={h} className="px-3 py-2">{h}</th>)}</tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--card-border)]">
-                    {rows.length === 0 ? (
-                      <tr><td colSpan={6} className="px-3 py-8 text-center text-[var(--card-muted)]">Belum ada nilai materi untuk siswa ini pada periode tersebut.</td></tr>
-                    ) : rows.map((p, i) => (
-                      <tr key={p._id} className="align-top">
-                        <td className="px-3 py-2 text-[var(--card-muted)]">{i + 1}</td>
-                        <td className="whitespace-nowrap px-3 py-2 text-[var(--card-muted)]">{fdt(p.tanggal)}</td>
-                        <td className="px-3 py-2 font-medium text-[var(--card-fg)]">{p.judul}</td>
-                        <td className="px-3 py-2 font-bold text-orange-500">{p.nilai}</td>
-                        <td className="px-3 py-2 text-xs text-[var(--card-muted)]">{predikat(p.nilai)}</td>
-                        <td className="px-3 py-2 text-[var(--card-muted)]">{p.catatan || "-"}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <p className="mt-4 text-xs text-[var(--card-muted)]">Skala nilai 0–100 · Predikat: ≥90 Sangat Baik, ≥80 Baik, ≥70 Cukup, &lt;70 Perlu Perhatian.</p>
-              <div className="mt-10 grid grid-cols-2 gap-8 text-center text-xs text-[var(--card-muted)]">
-                <div><p>Pelatih Ekskul</p><div className="mb-2 h-16" /><p className="font-medium text-[var(--card-fg)]">{st.pelatih || "________________"}</p></div>
-                <div><p>Kepala Sekolah</p><div className="mb-2 h-16" /><p className="font-medium text-[var(--card-fg)]">{settings.kepalaSekolah}</p></div>
-              </div>
-            </section>
-          ) : null}
         </div>
-      )}
+      ) : null}
+      <SheetPrintHost batch={batch} onDone={done} />
     </>
   );
 }
@@ -1094,8 +1248,33 @@ function defaultCertText(jenis: string, r: RecapRow, monthLabel: string, namaSek
   };
   return {
     judul: `Sertifikat Partisipasi Ekstrakurikuler ${r.ekskul}`,
-    ket: `Atas partisipasi aktif dalam kegiatan ekstrakurikuler ${r.ekskul} periode ${monthLabel} dengan kehadiran ${r.persen}%.`,
+    ket: `Atas partisipasi aktif dalam kegiatan ekstrakurikuler ${r.ekskul} periode ${monthLabel}.`,
   };
+}
+
+function certSvgFor(r: RecapRow, index: number, monthLabel: string, settings: SiteSettings) {
+  const d = defaultCertText("Partisipasi", r, monthLabel, settings.namaSekolah);
+  const tgl = todayLocal();
+  return certSvg({
+    sekolah: settings.namaSekolah, jenis: "Partisipasi", nama: r.nama, judul: d.judul, ket: d.ket,
+    kota: settings.alamat.split(",")[0].trim() || "Semarang", tgl,
+    ttd1: r.pelatih || "", ttd2: settings.kepalaSekolah || "", peran2: "Kepala Sekolah",
+    no: `SRT/${tgl.slice(0, 4)}/${String(index + 1).padStart(3, "0")}`,
+    logo: DEFAULT_SCHOOL_LOGO, clipId: `lgc-${r._id}`,
+  });
+}
+
+function printCertPages(svgs: string[]) {
+  const el = document.getElementById("certprint");
+  if (!el) return;
+  el.innerHTML = svgs.map((s) => `<div class="cert-page">${s}</div>`).join("");
+  document.body.classList.remove("sheet-print-mode");
+  document.body.classList.add("cert-print-mode");
+  setTimeout(() => {
+    window.print();
+    el.innerHTML = "";
+    document.body.classList.remove("cert-print-mode");
+  }, 60);
 }
 
 function CertEditor({ r, index, monthLabel, settings, onSelectStudent, allRecap }: {
@@ -1223,26 +1402,36 @@ function CertEditor({ r, index, monthLabel, settings, onSelectStudent, allRecap 
 }
 
 export function SertifikatSection({ recap, month, monthLabel, settings, onChangeMonth }: { recap: RecapRow[]; month: string; monthLabel: string; settings: SiteSettings; onChangeMonth: (m: string) => void }) {
-  const [selected, setSelected] = useState("");
-  const index = Math.max(0, recap.findIndex((x) => x._id === selected));
-  const r = recap.find((x) => x._id === selected) || recap[0];
+  const [cabor, setCabor] = useState("");
+  const [lihat, setLihat] = useState<RecapRow | null>(null);
+  const cabors = [...new Set(recap.map((r) => r.ekskul).filter(Boolean))];
+  const list = recap.filter((r) => !cabor || r.ekskul === cabor);
+  const svgs = () => list.map((r, i) => certSvgFor(r, i, monthLabel, settings));
+
   return (
     <>
-      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-[var(--card-fg)]">Cetak Sertifikat</h1>
-          <p className="text-sm text-[var(--card-muted)]">Sertifikat partisipasi dan penghargaan siswa — {monthLabel}</p>
+      <DocumentTable items={recap} title="Cetak Sertifikat" subtitle={`Sertifikat partisipasi dan penghargaan siswa — ${monthLabel}`} label="Sertifikat"
+        cabor={cabor} cabors={cabors} onChangeCabor={setCabor} periode={month} onChangePeriode={onChangeMonth} showAllPeriodes={false}
+        onLihat={(s) => setLihat(recap.find((x) => x._id === s._id) || null)}
+        onCetak={(s) => {
+          const r = recap.find((x) => x._id === s._id);
+          if (r) printCertPages([certSvgFor(r, Math.max(0, recap.indexOf(r)), monthLabel, settings)]);
+        }}
+        onCetakSemua={() => printCertPages(svgs())}
+        onUnduhSemua={() => downloadDocumentHtml(svgs().map((s) => `<div class="cert-page">${s}</div>`).join(""), `Sertifikat-${cabor || "Semua"}-${month}`, true)} />
+      {lihat ? (
+        <div className="no-print fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto bg-black/50 p-4" onClick={(e) => { if (e.target === e.currentTarget) setLihat(null); }}>
+          <div className="anim-fade-up my-4 w-full max-w-6xl rounded-2xl border border-[var(--card-border)] bg-[var(--card)] shadow-xl">
+            <div className="flex items-center justify-between gap-3 border-b border-[var(--card-border)] px-5 py-3">
+              <p className="text-sm font-semibold text-[var(--card-fg)]">Sertifikat — {lihat.nama}</p>
+              <button type="button" onClick={() => setLihat(null)} aria-label="Tutup" className="press rounded-lg p-1.5 text-[var(--card-muted)] hover:bg-[var(--card-soft)]"><X className="h-5 w-5" /></button>
+            </div>
+            <div className="p-4 sm:p-6">
+              <CertEditor key={lihat._id + "-" + Math.max(0, recap.indexOf(lihat)) + "-" + month} r={lihat} index={Math.max(0, recap.indexOf(lihat))} monthLabel={monthLabel} settings={settings} allRecap={list} onSelectStudent={(id) => setLihat(recap.find((x) => x._id === id) || null)} />
+            </div>
+          </div>
         </div>
-        <label className="no-print block w-44">
-          <span className="mb-1 block text-xs text-[var(--card-muted)]">Periode bulan</span>
-          <input type="month" value={month} onChange={(e) => { if (/^\d{4}-\d{2}$/.test(e.target.value)) onChangeMonth(e.target.value); }} className={inp} />
-        </label>
-      </div>
-      {recap.length === 0 || !r ? (
-        <section className="rounded-2xl border border-[var(--card-border)] bg-[var(--card)] p-8 text-center text-sm text-[var(--card-muted)]">Belum ada data siswa.</section>
-      ) : (
-        <CertEditor key={r._id + "-" + index + "-" + month} r={r} index={index} monthLabel={monthLabel} settings={settings} allRecap={recap} onSelectStudent={setSelected} />
-      )}
+      ) : null}
     </>
   );
 }

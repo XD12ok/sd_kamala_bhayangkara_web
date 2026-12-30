@@ -25,7 +25,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         {/* eslint-disable-next-line @next/next/no-page-custom-font -- root layout applies to all routes */}
         <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;700;800&display=swap" rel="stylesheet" />
       </head>
-      <body className="min-h-full flex flex-col" suppressHydrationWarning>{children}<div id="certprint" /></body>
+      <body className="min-h-full flex flex-col" suppressHydrationWarning>{children}<div id="certprint" /><div id="sheetprint" /></body>
     </html>
   );
 }

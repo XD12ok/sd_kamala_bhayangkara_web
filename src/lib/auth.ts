@@ -5,6 +5,7 @@ import { verifyPassword } from "./password";
 import type { Session, UserDoc } from "./data";
 
 export const COOKIE = "session";
+const demoMode = process.env.NODE_ENV !== "production";
 
 function secret() {
   return process.env.SESSION_SECRET || process.env.MONGODB_URI || "sd-bhayangkara-dev-secret";
@@ -56,7 +57,8 @@ export async function verifyLogin(username: string, password: string): Promise<S
   } catch {
     // DB unavailable: fall back to demo accounts below
   }
-  // fallback demo (no DB / DB unavailable)
+  // fallback demo (hanya untuk development saat DB tidak tersedia)
+  if (!demoMode) return null;
   const demo: Record<string, { password: string; session: Session }> = {
     admin: { password: "admin123", session: { username: "admin", role: "admin", name: "Admin" } },
     pelatih: { password: "pelatih123", session: { username: "pelatih", role: "pelatih", name: "Pak Budi", coachName: "Pak Budi" } },

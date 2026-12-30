@@ -119,12 +119,18 @@ body {
   th, td { padding: 4px 6px !important; }
 }
 
-/* Isolated A4 landscape certificate printing (matches reference #certprint). */
-#certprint { display: none; }
+/* Isolated A4 printing: #certprint for certificates, #sheetprint for rapor sheets. */
+#certprint, #sheetprint { display: none; }
 @media print {
   body.cert-print-mode > *:not(#certprint) { display: none !important; }
   body.cert-print-mode #certprint { display: block !important; width: 100%; }
   body.cert-print-mode #certprint svg { width: 100%; height: auto; display: block; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body.cert-print-mode #certprint .cert-page { break-after: page; page-break-after: always; }
+  body.cert-print-mode #certprint .cert-page:last-child { break-after: auto; page-break-after: auto; }
+  body.sheet-print-mode > *:not(#sheetprint) { display: none !important; }
+  body.sheet-print-mode #sheetprint { display: block !important; }
+  body.sheet-print-mode #sheetprint .print-sheet { break-after: page; page-break-after: always; }
+  body.sheet-print-mode #sheetprint .print-sheet:last-child { break-after: auto; page-break-after: auto; }
   .print-sheet { background: #fff !important; color: #0f172a !important; padding: 12px !important; --card: #fff; --card-fg: #0f172a; --card-muted: #475569; --card-border: #e2e8f0; --card-soft: #f8fafc; }
   .print-sheet .print\:block { display: block !important; }
 }

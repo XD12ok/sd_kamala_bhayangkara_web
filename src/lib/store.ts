@@ -1,4 +1,5 @@
 import { ObjectId } from "mongodb";
+const demoMode = process.env.NODE_ENV !== "production";
 import { getDb } from "./mongodb";
 import { demoStudents, demoAttendance, demoCoachAttendance, demoCoaches, demoSpp, demoSettings, demoMateri, demoPenilaian } from "./demo";
 import { EKSKUL, HARI, mAdd, todayLocal, docToStudent, docToAttendance, docToCoachAttendance, docToSpp, docToJadwal, docToMateri, docToPenilaian, docToInformasi, type Student, type Attendance, type CoachAttendance, type Session, type Spp, type Jadwal, type SiteSettings, type Materi, type Penilaian, type Informasi } from "./data";
@@ -13,14 +14,14 @@ export type CoachInfo = {
 
 export async function getStudents(): Promise<{ rows: Student[]; fromDb: boolean }> {
   const db = await getDb();
-  if (!db) return { rows: demoStudents, fromDb: false };
+  if (!db) return { rows: demoMode ? demoStudents : [], fromDb: false };
   const rows = (await db.collection("students").find().sort({ nama: 1 }).toArray()).map((d) => docToStudent(d as Record<string, unknown>));
   return { rows, fromDb: true };
 }
 
 export async function getAttendanceForMonths(months: string[]): Promise<{ rows: Attendance[]; fromDb: boolean }> {
   const db = await getDb();
-  if (!db) return { rows: months.flatMap((m) => demoAttendance(m)), fromDb: false };
+  if (!db) return { rows: demoMode ? months.flatMap((m) => demoAttendance(m)) : [], fromDb: false };
   // months are YYYY-MM; filter by tanggal prefix range via regex
   const or = months.map((m) => ({ tanggal: { $regex: `^${m}` } }));
   const rows = (await db.collection("attendance").find(or.length ? { $or: or } : {}).toArray()).map((d) => docToAttendance(d as Record<string, unknown>));
@@ -29,7 +30,7 @@ export async function getAttendanceForMonths(months: string[]): Promise<{ rows: 
 
 export async function getCoachAttendanceForMonths(months: string[], coachName: string): Promise<{ rows: CoachAttendance[]; fromDb: boolean }> {
   const db = await getDb();
-  if (!db) return { rows: months.flatMap((m) => demoCoachAttendance(m, coachName || "Pak Budi")), fromDb: false };
+  if (!db) return { rows: demoMode ? months.flatMap((m) => demoCoachAttendance(m, coachName || "Pak Budi")) : [], fromDb: false };
   const or = months.map((m) => ({ tanggal: { $regex: `^${m}` } }));
   const filter = { ...(coachName ? { coachName } : {}), ...(or.length ? { $or: or } : {}) };
   const rows = (await db.collection("coach_attendance").find(filter).toArray()).map((d) => docToCoachAttendance(d as Record<string, unknown>));
@@ -58,7 +59,7 @@ export async function getCoaches(students: Student[], jadwal: Jadwal[] = [], eks
   const db = await getDb();
   const users = db
     ? await db.collection("users").find({ role: "pelatih" }).toArray()
-    : demoCoaches.map((c) => ({ username: c.username, name: c.nama, coachName: c.nama, hp: c.hp }));
+    : (demoMode ? demoCoaches : []).map((c) => ({ username: c.username, name: c.nama, coachName: c.nama, hp: c.hp }));
   const byName = new Map<string, CoachInfo>();
   for (const u of users) {
     const nama = String(u.coachName || u.name || "");
@@ -98,7 +99,7 @@ export async function getSpp(months?: string[]): Promise<{ rows: Spp[]; fromDb: 
   const db = await getDb();
   if (!db) {
     const ms = months?.length ? months : [mAdd(todayLocal().slice(0, 7), -1), todayLocal().slice(0, 7)];
-    return { rows: ms.flatMap((m) => demoSpp(m)), fromDb: false };
+    return { rows: demoMode ? ms.flatMap((m) => demoSpp(m)) : [], fromDb: false };
   }
   const filter = months?.length ? { bulan: { $in: months } } : {};
   const rows = (await db.collection("spp").find(filter).toArray()).map((d) => docToSpp(d as Record<string, unknown>));
@@ -167,14 +168,14 @@ export async function getSheetSyncSummary(spreadsheetId: string): Promise<SheetS
 
 export async function getMateri(): Promise<{ rows: Materi[]; fromDb: boolean }> {
   const db = await getDb();
-  if (!db) return { rows: demoMateri, fromDb: false };
+  if (!db) return { rows: demoMode ? demoMateri : [], fromDb: false };
   const rows = (await db.collection("materi").find().sort({ tanggal: -1 }).toArray()).map((d) => docToMateri(d as Record<string, unknown>));
   return { rows, fromDb: true };
 }
 
 export async function getPenilaian(): Promise<{ rows: Penilaian[]; fromDb: boolean }> {
   const db = await getDb();
-  if (!db) return { rows: demoPenilaian, fromDb: false };
+  if (!db) return { rows: demoMode ? demoPenilaian : [], fromDb: false };
   const rows = (await db.collection("penilaian").find().sort({ tanggal: -1 }).toArray()).map((d) => docToPenilaian(d as Record<string, unknown>));
   return { rows, fromDb: true };
 }

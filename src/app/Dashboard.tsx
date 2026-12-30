@@ -275,9 +275,9 @@ export function Dashboard({
                   <>
                     <div className="space-y-4">
                       {jadwalHariIni.length === 0 ? (
-                        <section className="anim-fade-up rounded-[28px] border border-orange-500/40 bg-[var(--card)] p-5 sm:p-6 shadow-sm">
+                        <section className="anim-fade-up rounded-[28px] border border-[var(--card-border)] bg-[var(--card)] p-5 sm:p-6 shadow-sm">
                           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                            <span className="text-4xl font-bold tracking-tight text-orange-500 sm:text-5xl">{todayText.split(",")[0]},</span>
+                            <span className="text-4xl font-bold tracking-tight text-[var(--card-fg)] sm:text-5xl">{todayText.split(",")[0]},</span>
                             <span className="text-sm font-medium text-[var(--card-muted)]">{todayText.split(",").slice(1).join(",").trim()}</span>
                           </div>
                           <p className="mt-5 text-sm text-[var(--card-muted)]">Tidak ada jadwal latihan hari ini.</p>
@@ -290,16 +290,16 @@ export function Dashboard({
                         const jam = j.jadwal.replace(new RegExp("^\\s*" + hariIni + "\\s*,?\\s*", "i"), "").trim();
                         const [jamMulai, jamSelesai] = jam.includes("-") ? jam.split("-").map((s) => s.trim()) : [jam, ""];
                         return (
-                          <section key={j.key} className={`anim-fade-up ${idx ? "" : "anim-delay-1"} rounded-[28px] border border-orange-500/40 bg-[var(--card)] p-5 sm:p-6 shadow-sm`}>
+                          <section key={j.key} className={`anim-fade-up ${idx ? "" : "anim-delay-1"} rounded-[28px] border border-[var(--card-border)] bg-[var(--card)] p-5 sm:p-6 shadow-sm`}>
                             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                              <span className="text-4xl font-bold tracking-tight text-orange-500 sm:text-5xl">{todayText.split(",")[0]},</span>
+                              <span className="text-4xl font-bold tracking-tight text-[var(--card-fg)] sm:text-5xl">{todayText.split(",")[0]},</span>
                               <span className="text-sm font-medium text-[var(--card-muted)]">{todayText.split(",").slice(1).join(",").trim()}</span>
                             </div>
                             <div className="mt-4 flex flex-wrap items-center gap-3">
                               <h2 className="text-3xl font-bold tracking-tight text-[var(--card-fg)] sm:text-4xl">{j.ekskul}</h2>
-                              <span className="rounded-lg border border-orange-500/50 px-2.5 py-1 text-xs font-semibold text-orange-500">{j.pelatih || "-"}</span>
+                              <span className="rounded-lg bg-[var(--card-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--card-muted)] ring-1 ring-[var(--card-border)]">{j.pelatih || "-"}</span>
                             </div>
-                            <div className="mt-4 flex items-center gap-3 text-3xl font-bold tracking-tight text-orange-500 sm:text-5xl">
+                            <div className="mt-4 flex items-center gap-3 text-3xl font-bold tracking-tight text-[var(--card-fg)] sm:text-5xl">
                               <span>{jamMulai || "-"}</span>
                               {jamSelesai ? <><span className="text-2xl text-[var(--card-muted)] sm:text-3xl">–</span><span>{jamSelesai}</span></> : null}
                             </div>
@@ -312,19 +312,19 @@ export function Dashboard({
                       })}
                     </div>
 
-                    <section className="anim-fade-up anim-delay-2 mt-4 rounded-[28px] border border-orange-500/40 bg-[var(--card)] p-5 sm:p-6 shadow-sm">
+                    <section className="anim-fade-up anim-delay-2 mt-4 rounded-[28px] border border-[var(--card-border)] bg-[var(--card)] p-5 sm:p-6 shadow-sm">
                       <div className="flex items-start justify-between gap-3">
                         <div>
                           <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[var(--card-muted)]">Statistik Kehadiran</p>
                           <h2 className="mt-2 text-xl font-semibold text-[var(--card-fg)] sm:text-2xl">Persentase Kehadiran Murid</h2>
                         </div>
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-orange-500/40 text-orange-500">
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--card-soft)] ring-1 ring-[var(--card-border)] text-orange-500">
                           <UserCheck className="h-5 w-5" />
                         </div>
                       </div>
 
                       <div className="mt-6 flex flex-wrap items-end gap-x-3 gap-y-1">
-                        <p className="text-5xl font-bold leading-none text-orange-500 sm:text-6xl">{myTotal ? myPersen : "—"}<span className="text-2xl sm:text-3xl">{myTotal ? "%" : ""}</span></p>
+                        <p className="text-5xl font-bold leading-none text-[var(--card-fg)] sm:text-6xl">{myTotal ? myPersen : "—"}<span className="text-2xl text-[var(--card-muted)] sm:text-3xl">{myTotal ? "%" : ""}</span></p>
                         <span className="pb-1 text-sm text-[var(--card-muted)]">{myTotal ? `${myH} hadir dari ${myTotal} catatan` : "Belum ada data"}</span>
                       </div>
 
@@ -629,7 +629,7 @@ export function Dashboard({
             ) : view === "perkembangan" ? (
               <PerkembanganSection students={all} penilaian={penilaian} ekskulList={session.role === "admin" ? ekskulList : caborDiampu} />
             ) : view === "raport" ? (
-              <RaportSection students={all} penilaian={penilaian} settings={settings} />
+              <RaportSection students={all} penilaian={penilaian} attendance={homeAttendance} settings={settings} />
             ) : view === "sertifikat" ? (
               <SertifikatSection recap={recap} month={month} monthLabel={monthLabel} settings={settings} onChangeMonth={(m) => { if (/^\d{4}-\d{2}$/.test(m)) go({ month: m }); }} />
             ) : view === "spp" ? (
