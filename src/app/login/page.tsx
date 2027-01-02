@@ -17,7 +17,7 @@ async function Login() {
       <div className="rounded-2xl border border-[var(--card-border)] bg-[var(--card)] p-6 shadow-sm">
         <LoginForm />
       </div>
-      <p className="mt-4 text-center text-xs text-[var(--card-muted)]">Untuk admin, pelatih, dan murid.</p>
+      <p className="mt-4 text-center text-xs text-[var(--card-muted)]">Untuk admin, pelatih, murid, dan guru PJOK.</p>
     </div>
   );
 }

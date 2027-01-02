@@ -8,7 +8,7 @@ export const EKSKUL = [
 
 export const HARI = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"] as const;
 
-export type Role = "admin" | "pelatih" | "murid";
+export type Role = "admin" | "pelatih" | "murid" | "guru_pjok";
 
 export type Session = {
   username: string;
@@ -25,6 +25,8 @@ export type UserDoc = {
   name: string;
   coachName?: string;
   studentIds?: string[];
+  hp?: string;
+  aktif?: boolean;
 };
 
 export type Student = {
@@ -37,6 +39,7 @@ export type Student = {
   jadwal: string;
   hp: string;
   keterangan: string;
+  aktif: boolean;
 };
 
 export function docToStudent(d: Record<string, unknown>): Student {
@@ -50,6 +53,7 @@ export function docToStudent(d: Record<string, unknown>): Student {
     jadwal: String(d.jadwal || ""),
     hp: String(d.hp || ""),
     keterangan: String(d.keterangan || ""),
+    aktif: d.aktif !== false,
   };
 }
 
@@ -281,6 +285,156 @@ export function docToInformasi(d: Record<string, unknown>): Informasi {
     kategori: String(d.kategori || "Umum"),
     isi: String(d.isi || ""),
     link: String(d.link || ""),
+  };
+}
+
+// ---- Modul PJOK (mata pelajaran, terpisah dari ekstrakurikuler) ----
+
+export const PJOK_KELAS = ["1", "2", "3", "4", "5", "6"] as const;
+export const PJOK_LINGKUP = ["Dalam Kelas", "Luar Kelas"] as const;
+export const PJOK_NILAI_COLS = ["praktik", "ulangan", "tugas", "pts", "pas"] as const;
+export type PjokNilaiKolom = (typeof PJOK_NILAI_COLS)[number];
+
+export function kelasTingkat(kelas: string): string {
+  const m = String(kelas || "").trim().match(/^\d/);
+  return m ? m[0] : "";
+}
+
+export type FileDoc = { name: string; mime: string; data: string }; // base64
+
+export function docToFile(d: unknown): FileDoc | undefined {
+  if (!d || typeof d !== "object") return undefined;
+  const f = d as Record<string, unknown>;
+  const data = String(f.data || "");
+  if (!data) return undefined;
+  return { name: String(f.name || "berkas"), mime: String(f.mime || "application/octet-stream"), data };
+}
+
+export type PjokAbsensi = {
+  _id: string;
+  siswaId: string;
+  nama: string;
+  kelas: string;
+  tanggal: string;
+  status: "H" | "I" | "S" | "A";
+};
+
+export type PjokNilai = {
+  _id: string;
+  siswaId: string;
+  nama: string;
+  kelas: string;
+  bulan: string;
+  praktik: number | null;
+  ulangan: number | null;
+  tugas: number | null;
+  pts: number | null;
+  pas: number | null;
+  akhir: number;
+  catatan: string;
+};
+
+export type PjokKeaktifan = {
+  _id: string;
+  siswaId: string;
+  nama: string;
+  kelas: string;
+  tanggal: string;
+  lingkup: "Dalam Kelas" | "Luar Kelas";
+  aktivitas: string;
+  poin: number; // maksimal 1 per pencatatan
+};
+
+export type PjokMateri = {
+  _id: string;
+  judul: string;
+  kelas: string; // "Semua" atau "1".."6"
+  tanggal: string;
+  deskripsi: string;
+  file?: FileDoc;
+};
+
+export type PjokDokumen = {
+  _id: string;
+  judul: string;
+  kategori: string;
+  tanggal: string;
+  file?: FileDoc;
+};
+
+export type PjokPrestasi = {
+  _id: string;
+  siswaId: string;
+  nama: string;
+  kelas: string;
+  kegiatan: string;
+  tingkat: string;
+  peringkat: string;
+  tanggal: string;
+  file?: FileDoc;
+};
+
+const pjokStatus = (s: unknown): PjokAbsensi["status"] =>
+  (["H", "I", "S", "A"].includes(String(s)) ? String(s) : "H") as PjokAbsensi["status"];
+
+export function docToPjokAbsensi(d: Record<string, unknown>): PjokAbsensi {
+  return {
+    _id: String(d._id), siswaId: String(d.siswaId || ""), nama: String(d.nama || ""),
+    kelas: String(d.kelas || ""), tanggal: String(d.tanggal || ""), status: pjokStatus(d.status),
+  };
+}
+
+const pjokScore = (v: unknown): number | null => {
+  if (v === null || v === undefined || String(v).trim() === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.min(100, Math.max(0, Math.round(n))) : null;
+};
+
+export function pjokAkhir(r: Pick<PjokNilai, PjokNilaiKolom>): number {
+  const vals = PJOK_NILAI_COLS.map((k) => r[k]).filter((v): v is number => v !== null);
+  return vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : 0;
+}
+
+export function docToPjokNilai(d: Record<string, unknown>): PjokNilai {
+  const base = {
+    praktik: pjokScore(d.praktik), ulangan: pjokScore(d.ulangan), tugas: pjokScore(d.tugas),
+    pts: pjokScore(d.pts), pas: pjokScore(d.pas),
+  };
+  return {
+    _id: String(d._id), siswaId: String(d.siswaId || ""), nama: String(d.nama || ""),
+    kelas: String(d.kelas || ""), bulan: String(d.bulan || ""), ...base,
+    akhir: pjokScore(d.akhir) ?? pjokAkhir(base), catatan: String(d.catatan || ""),
+  };
+}
+
+export function docToPjokKeaktifan(d: Record<string, unknown>): PjokKeaktifan {
+  return {
+    _id: String(d._id), siswaId: String(d.siswaId || ""), nama: String(d.nama || ""),
+    kelas: String(d.kelas || ""), tanggal: String(d.tanggal || ""),
+    lingkup: d.lingkup === "Luar Kelas" ? "Luar Kelas" : "Dalam Kelas",
+    aktivitas: String(d.aktivitas || ""), poin: Math.min(1, Math.max(0, Number(d.poin) || 0)),
+  };
+}
+
+export function docToPjokMateri(d: Record<string, unknown>): PjokMateri {
+  return {
+    _id: String(d._id), judul: String(d.judul || ""), kelas: String(d.kelas || "Semua"),
+    tanggal: String(d.tanggal || ""), deskripsi: String(d.deskripsi || ""), file: docToFile(d.file),
+  };
+}
+
+export function docToPjokDokumen(d: Record<string, unknown>): PjokDokumen {
+  return {
+    _id: String(d._id), judul: String(d.judul || ""), kategori: String(d.kategori || "Umum"),
+    tanggal: String(d.tanggal || ""), file: docToFile(d.file),
+  };
+}
+
+export function docToPjokPrestasi(d: Record<string, unknown>): PjokPrestasi {
+  return {
+    _id: String(d._id), siswaId: String(d.siswaId || ""), nama: String(d.nama || ""),
+    kelas: String(d.kelas || ""), kegiatan: String(d.kegiatan || ""), tingkat: String(d.tingkat || ""),
+    peringkat: String(d.peringkat || ""), tanggal: String(d.tanggal || ""), file: docToFile(d.file),
   };
 }
 

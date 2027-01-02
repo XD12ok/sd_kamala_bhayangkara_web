@@ -2,7 +2,8 @@ import { ObjectId } from "mongodb";
 const demoMode = process.env.NODE_ENV !== "production";
 import { getDb } from "./mongodb";
 import { demoStudents, demoAttendance, demoCoachAttendance, demoCoaches, demoSpp, demoSettings, demoMateri, demoPenilaian } from "./demo";
-import { EKSKUL, HARI, mAdd, todayLocal, docToStudent, docToAttendance, docToCoachAttendance, docToSpp, docToJadwal, docToMateri, docToPenilaian, docToInformasi, type Student, type Attendance, type CoachAttendance, type Session, type Spp, type Jadwal, type SiteSettings, type Materi, type Penilaian, type Informasi } from "./data";
+import { scopePjokStudents } from "./permissions";
+import { EKSKUL, HARI, mAdd, todayLocal, docToStudent, docToAttendance, docToCoachAttendance, docToSpp, docToJadwal, docToMateri, docToPenilaian, docToInformasi, docToPjokAbsensi, docToPjokNilai, docToPjokKeaktifan, docToPjokMateri, docToPjokDokumen, docToPjokPrestasi, type Student, type Attendance, type CoachAttendance, type Session, type Spp, type Jadwal, type SiteSettings, type Materi, type Penilaian, type Informasi, type PjokAbsensi, type PjokNilai, type PjokKeaktifan, type PjokMateri, type PjokDokumen, type PjokPrestasi } from "./data";
 
 export type CoachInfo = {
   username: string;
@@ -182,9 +183,56 @@ export async function getPenilaian(): Promise<{ rows: Penilaian[]; fromDb: boole
 
 export function scopeStudents(all: Student[], session: Session): Student[] {
   if (session.role === "admin") return all;
+  if (session.role === "guru_pjok") return scopePjokStudents(all);
   if (session.role === "pelatih") return all.filter((s) => s.pelatih === session.coachName);
   const ids = new Set(session.studentIds || []);
   return all.filter((s) => ids.has(s._id));
+}
+
+export type PjokData = {
+  absensi: PjokAbsensi[];
+  nilai: PjokNilai[];
+  keaktifan: PjokKeaktifan[];
+  materi: PjokMateri[];
+  dokumen: PjokDokumen[];
+  prestasi: PjokPrestasi[];
+};
+
+export async function getPjokData(months: string[]): Promise<PjokData> {
+  const empty: PjokData = { absensi: [], nilai: [], keaktifan: [], materi: [], dokumen: [], prestasi: [] };
+  const db = await getDb();
+  if (!db) return empty;
+  const dateOr = months.length ? { tanggal: { $regex: `^(${months.join("|")})` } } : {};
+  const monthOr = months.length ? { bulan: { $in: months } } : {};
+  const [absensi, nilai, keaktifan, materi, dokumen, prestasi] = await Promise.all([
+    db.collection("pjok_absensi").find(dateOr).toArray(),
+    db.collection("pjok_nilai").find(monthOr).toArray(),
+    db.collection("pjok_keaktifan").find(dateOr).toArray(),
+    db.collection("pjok_materi").find().sort({ tanggal: -1 }).toArray(),
+    db.collection("pjok_dokumen").find().sort({ tanggal: -1 }).toArray(),
+    db.collection("pjok_prestasi").find().sort({ tanggal: -1 }).toArray(),
+  ]);
+  return {
+    absensi: absensi.map((d) => docToPjokAbsensi(d as Record<string, unknown>)),
+    nilai: nilai.map((d) => docToPjokNilai(d as Record<string, unknown>)),
+    keaktifan: keaktifan.map((d) => docToPjokKeaktifan(d as Record<string, unknown>)),
+    materi: materi.map((d) => docToPjokMateri(d as Record<string, unknown>)),
+    dokumen: dokumen.map((d) => docToPjokDokumen(d as Record<string, unknown>)),
+    prestasi: prestasi.map((d) => docToPjokPrestasi(d as Record<string, unknown>)),
+  };
+}
+
+export type PjokTeacher = { username: string; nama: string; hp: string; aktif: boolean };
+export async function getPjokTeachers(): Promise<PjokTeacher[]> {
+  const db = await getDb();
+  if (!db) return [];
+  const users = await db.collection("users").find({ role: "guru_pjok" }).sort({ name: 1 }).toArray();
+  return users.map((u) => ({
+    username: String(u.username || ""),
+    nama: String(u.name || ""),
+    hp: String(u.hp || ""),
+    aktif: u.aktif !== false,
+  }));
 }
 
 export function scopeAttendance(rows: Attendance[], allowedStudentIds: Set<string>): Attendance[] {

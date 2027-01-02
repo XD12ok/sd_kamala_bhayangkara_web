@@ -5,7 +5,11 @@ import { useRouter } from "next/navigation";
 import { saveStudent, deleteStudent, saveAttendance, saveCoachAttendance } from "./actions";
 import { HARI, mAdd, todayLocal, monthEndLocal, daysAgoLocal, type Student, type Attendance, type Session, type CoachAttendance, type Spp, type Jadwal, type SiteSettings, type Materi, type Penilaian, type Informasi } from "@/lib/data";
 import { AbsenMuridSection, PelatihSection, EkskulSection, PerkembanganSection, RaportSection, SertifikatSection, SppSection, PengaturanSection, JadwalLatihanSection, MateriSection, PenilaianSection, SpreadsheetSection, InformasiSection, AddEkskulButton, DeleteForm, type RecapRow } from "./Sections";
-import type { CoachInfo, SheetSyncSummary } from "@/lib/store";
+import type { CoachInfo, PjokData, PjokTeacher, SheetSyncSummary } from "@/lib/store";
+import { ROLE_LABEL } from "@/lib/permissions";
+import {
+  PjokDashboard, PjokAbsensiSection, PjokPenilaianSection, PjokKeaktifanSection, PjokMateriSection, PjokAdministrasiSection, PjokPrestasiSection, GuruPjokSection,
+} from "./PjokSections";
 import { LayoutDashboard, Database, ClipboardList, Award, Wallet, Settings, Users, UserCheck, Menu, X, ChevronRight, CalendarDays, Plus, Sheet, Trophy } from "lucide-react";
 
 type MenuChild = { label: string; ekskul?: string; view: string };
@@ -14,6 +18,12 @@ type MenuItem =
   | { label: string; icon: typeof LayoutDashboard; children: MenuChild[] };
 
 function menuFor(role: Session["role"], ekskulList: string[]): MenuItem[] {
+  if (role === "guru_pjok") return [
+    { label: "Dashboard PJOK", icon: LayoutDashboard, view: "home" },
+    { label: "Absensi & Penilaian", icon: ClipboardList, children: [{ label: "Absensi", view: "pjok-absensi" }, { label: "Penilaian", view: "pjok-penilaian" }, { label: "Keaktifan", view: "pjok-keaktifan" }] },
+    { label: "Materi & Administrasi", icon: Database, children: [{ label: "Materi PJOK", view: "pjok-materi" }, { label: "Administrasi PJOK", view: "pjok-administrasi" }] },
+    { label: "Siswa Berprestasi", icon: Trophy, view: "pjok-prestasi" },
+  ];
   if (role === "pelatih") return [
     { label: "Dashboard", icon: LayoutDashboard, view: "home" },
     { label: "Kegiatan & Absen", icon: ClipboardList, children: [{ label: "Absen Siswa", view: "absensi" }, { label: "Absen Saya", view: "absen-saya" }, { label: "Jadwal Latihan", view: "jadwal-latihan" }, { label: "Riwayat", view: "jadwal" }, { label: "Materi Latihan", view: "materi" }, { label: "Penilaian Murid", view: "penilaian" }, { label: "Perkembangan Siswa", view: "perkembangan" }, { label: "Raport Ekskul", view: "raport" }] },
@@ -27,7 +37,7 @@ function menuFor(role: Session["role"], ekskulList: string[]): MenuItem[] {
   ];
   return [
     { label: "Dashboard", icon: LayoutDashboard, view: "home" },
-    { label: "Master Data", icon: Database, children: [{ label: "Daftar Siswa", view: "siswa" }, { label: "Daftar Pelatih", view: "pelatih" }, { label: "Kategori Ekskul", view: "ekskul" }] },
+    { label: "Master Data", icon: Database, children: [{ label: "Daftar Siswa", view: "siswa" }, { label: "Daftar Pelatih", view: "pelatih" }, { label: "Akun Guru PJOK", view: "guru-pjok" }, { label: "Kategori Ekskul", view: "ekskul" }] },
     { label: "Kegiatan & Absen", icon: ClipboardList, children: [{ label: "Rekap Kehadiran", view: "absensi" }, { label: "Jadwal Latihan", view: "jadwal-latihan" }, { label: "Riwayat Jadwal", view: "jadwal" }, { label: "Materi Latihan", view: "materi" }, { label: "Penilaian Murid", view: "penilaian" }, ...ekskulList.map((e) => ({ label: e, ekskul: e, view: "siswa" }))] },
     { label: "Evaluasi & Hasil", icon: Award, children: [{ label: "Perkembangan", view: "perkembangan" }, { label: "Raport Ekskul", view: "raport" }, { label: "Cetak Sertifikat", view: "sertifikat" }] },
     { label: "Keuangan", icon: Wallet, children: [{ label: "Administrasi SPP", view: "spp" }] },
@@ -38,7 +48,7 @@ function menuFor(role: Session["role"], ekskulList: string[]): MenuItem[] {
 }
 
 export function Dashboard({
-  session, rows, all, filter, q, user, coachName, totalPelatih, dbError, logout, view, month, tanggal, attendance, attendanceMonth, homeAttendance, attendanceHistory, range, from, to, coachAttendanceRange, coachAttendanceToday, coaches, jadwal, spp, settings, materi, penilaian, informasi, caborDiampu, sheetSyncSummary, serviceAccountEmail, sheetSecretConfigured,
+  session, rows, all, filter, q, user, coachName, totalPelatih, dbError, logout, view, month, tanggal, attendance, attendanceMonth, homeAttendance, attendanceHistory, range, from, to, coachAttendanceRange, coachAttendanceToday, coaches, jadwal, spp, settings, materi, penilaian, informasi, caborDiampu, sheetSyncSummary, serviceAccountEmail, sheetSecretConfigured, pjokData, pjokTeachers,
 }: {
   session: Session; rows: Student[]; all: Student[]; filter: string; q: string; user: string; coachName: string;
   totalPelatih: number; dbError: string | null; logout: () => Promise<void>;
@@ -47,10 +57,12 @@ export function Dashboard({
   coaches: CoachInfo[]; jadwal: Jadwal[]; spp: Spp[]; settings: SiteSettings;
   materi: Materi[]; penilaian: Penilaian[]; informasi: Informasi[]; caborDiampu: string[];
   sheetSyncSummary: SheetSyncSummary | null; serviceAccountEmail: string; sheetSecretConfigured: boolean;
+  pjokData: PjokData | null; pjokTeachers: PjokTeacher[];
 }) {
   const router = useRouter();
   const [editing, setEditing] = useState<Student | null>(null);
   const [showForm, setShowForm] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<"aktif" | "nonaktif" | "semua">("aktif");
   const [ver, setVer] = useState(0);
   const [openNav, setOpenNav] = useState(false);
   const [openMenus, setOpenMenus] = useState<Record<string, boolean>>({ "Master Data": false, "Kegiatan & Absen": true });
@@ -80,7 +92,7 @@ export function Dashboard({
     if (v && v !== "home") p.set("view", v);
     if (e) p.set("ekskul", e);
     if (qq && v !== "absensi") p.set("q", qq);
-    if (v === "absensi" || v === "absen-saya" || v === "sertifikat") { p.set("month", m); p.set("tanggal", t); }
+    if (v === "absensi" || v === "absen-saya" || v === "sertifikat" || v === "pjok-absensi" || v === "pjok-penilaian" || v === "pjok-keaktifan") { p.set("month", m); p.set("tanggal", t); }
     if (v === "jadwal") { p.set("from", f); p.set("to", tt); }
     if (r && r !== "30") p.set("range", r);
     router.push(p.size ? `/?${p}` : "/");
@@ -92,7 +104,8 @@ export function Dashboard({
   const prevMonth = mAdd(month, -1);
   const coachAccounts = coaches.filter((c) => c.username);
 
-  const siswaEkskul = useMemo(() => all.filter((s) => (filter ? s.ekskul === filter : true)), [all, filter]);
+  const activeAll = useMemo(() => all.filter((s) => s.aktif !== false), [all]);
+  const siswaEkskul = useMemo(() => activeAll.filter((s) => (filter ? s.ekskul === filter : true)), [activeAll, filter]);
   const attMap = useMemo(() => {
     const m = new Map<string, Attendance["status"]>();
     for (const a of attendance) m.set(a.siswaId, a.status);
@@ -100,7 +113,7 @@ export function Dashboard({
   }, [attendance]);
 
   const recap: RecapRow[] = useMemo(() => {
-    const base = all.filter((s) => (filter ? s.ekskul === filter : true));
+    const base = activeAll.filter((s) => (filter ? s.ekskul === filter : true));
     return base.map((s) => {
       const mine = attendanceMonth.filter((a) => a.siswaId === s._id);
       const H = mine.filter((a) => a.status === "H").length;
@@ -110,7 +123,7 @@ export function Dashboard({
       const total = H + I + S + A;
       return { ...s, H, I, S, A, total, persen: total ? Math.round((H / total) * 100) : 0 };
     });
-  }, [all, attendanceMonth, filter]);
+  }, [activeAll, attendanceMonth, filter]);
 
   const datesInMonth = useMemo(() => {
     const set = new Set<string>();
@@ -225,7 +238,7 @@ export function Dashboard({
             <div className="flex items-center gap-3">
               <div className="hidden text-right sm:block">
                 <div className="text-sm font-medium text-[var(--shell-fg)]">{user}</div>
-                <div className="text-[11px] text-[var(--shell-muted)]">{session.role === "admin" ? "Administrator" : session.role === "pelatih" ? "Pelatih" : "Murid"}</div>
+                <div className="text-[11px] text-[var(--shell-muted)]">{ROLE_LABEL[session.role]}</div>
               </div>
               <div className="flex h-9 w-9 items-center justify-center rounded-full bg-orange-500 text-sm font-semibold text-white">{user.slice(0, 1).toUpperCase()}</div>
               <form action={logout}>
@@ -243,7 +256,9 @@ export function Dashboard({
           <main className="anim-fade-in min-w-0 flex-1 bg-[var(--content)] p-4 pt-6 sm:p-6 sm:pt-8">
             {dbError ? <div className="mb-4 rounded-xl border border-orange-500/30 bg-orange-500/10 px-4 py-3 text-sm text-orange-200">{dbError}</div> : null}
 
-            {isHome ? (
+            {isHome ? (session.role === "guru_pjok" && pjokData ? (
+              <PjokDashboard students={activeAll} data={pjokData} month={month} monthLabel={monthLabel} />
+            ) : (
               <>
                 <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
                   <div>
@@ -351,8 +366,8 @@ export function Dashboard({
                 ) : session.role === "pelatih" ? (
                   <>
                     <div className="grid gap-4 sm:grid-cols-2">
-                      <div className="anim-fade-up anim-delay-1"><SummaryCard label="Siswa Bimbingan" value={String(all.length)} note="Siswa terdaftar" icon={Users} accent="orange" /></div>
-                      <div className="anim-fade-up anim-delay-2"><SummaryCard label="Cabang Ekskul" value={String(new Set(all.map(s=>s.ekskul)).size)} note="Yang diampu" icon={Award} accent="dark" /></div>
+                      <div className="anim-fade-up anim-delay-1"><SummaryCard label="Siswa Bimbingan" value={String(activeAll.length)} note="Siswa aktif" icon={Users} accent="orange" /></div>
+                      <div className="anim-fade-up anim-delay-2"><SummaryCard label="Cabang Ekskul" value={String(new Set(activeAll.map(s=>s.ekskul)).size)} note="Yang diampu" icon={Award} accent="dark" /></div>
                     </div>
                     <div key={range} className="anim-fade-up mt-6 grid gap-4 lg:grid-cols-2">
                       <AttendanceCard title="Kehadiran Siswa Bimbingan" total={hadirSiswa} percent={persenSiswa} note={`Periode ${rangeLabel} · ${totalRecordSiswa} catatan`} icon={Users} />
@@ -362,7 +377,7 @@ export function Dashboard({
                 ) : (
                   <>
                     <div className="grid gap-4 sm:grid-cols-3">
-                      <div className="anim-fade-up anim-delay-1"><SummaryCard label="Total Siswa" value={String(all.length)} note="Siswa terdaftar" icon={Users} accent="orange" /></div>
+                      <div className="anim-fade-up anim-delay-1"><SummaryCard label="Total Siswa" value={String(activeAll.length)} note="Siswa aktif" icon={Users} accent="orange" /></div>
                       <div className="anim-fade-up anim-delay-2"><SummaryCard label="Total Pelatih" value={String(totalPelatih)} note="Pelatih aktif" icon={UserCheck} accent="dark" /></div>
                       <div className="anim-fade-up anim-delay-3"><SummaryCard label="Kas SPP" value={formatRp(kasSpp)} note="Total pemasukan tercatat" icon={Wallet} accent="orange" smallValue /></div>
                     </div>
@@ -401,6 +416,20 @@ export function Dashboard({
                   </section>
                 ) : null}
               </>
+            )) : view === "pjok-absensi" && pjokData ? (
+              <PjokAbsensiSection students={activeAll} data={pjokData} tanggal={tanggal} month={month} onChangeTanggal={(t) => go({ tanggal: t })} onChangeMonth={(m) => go({ month: m })} />
+            ) : view === "pjok-penilaian" && pjokData ? (
+              <PjokPenilaianSection students={activeAll} data={pjokData} month={month} onChangeMonth={(m) => go({ month: m })} />
+            ) : view === "pjok-keaktifan" && pjokData ? (
+              <PjokKeaktifanSection students={activeAll} data={pjokData} month={month} onChangeMonth={(m) => go({ month: m })} />
+            ) : view === "pjok-materi" && pjokData ? (
+              <PjokMateriSection students={activeAll} data={pjokData} />
+            ) : view === "pjok-administrasi" && pjokData ? (
+              <PjokAdministrasiSection data={pjokData} />
+            ) : view === "pjok-prestasi" && pjokData ? (
+              <PjokPrestasiSection students={activeAll} data={pjokData} />
+            ) : view === "guru-pjok" && session.role === "admin" ? (
+              <GuruPjokSection teachers={pjokTeachers} />
             ) : view === "jadwal-latihan" ? (
               <JadwalLatihanSection jadwal={jadwal} coaches={coaches} isAdmin={session.role === "admin"} ekskulList={ekskulList} />
             ) : view === "informasi" ? (
@@ -408,7 +437,7 @@ export function Dashboard({
             ) : view === "materi" ? (
               <MateriSection materi={materi} ekskulList={session.role === "admin" ? ekskulList : caborDiampu} isAdmin={session.role === "admin"} />
             ) : view === "penilaian" ? (
-              <PenilaianSection students={all} materi={materi} penilaian={penilaian} ekskulList={session.role === "admin" ? ekskulList : caborDiampu} isAdmin={session.role === "admin"} coachName={coachName} />
+              <PenilaianSection students={activeAll} materi={materi} penilaian={penilaian} ekskulList={session.role === "admin" ? ekskulList : caborDiampu} isAdmin={session.role === "admin"} coachName={coachName} />
             ) : view === "jadwal" ? (
               <section className="anim-fade-up rounded-2xl border border-[var(--card-border)] bg-[var(--card)] p-5 shadow-sm">
                 <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
@@ -425,7 +454,7 @@ export function Dashboard({
                       <span className="mb-1 block text-sm text-[var(--card-muted)]">Cabang ekskul</span>
                       <select value={filter} onChange={(e) => go({ ekskul: e.target.value })} className={inp + " w-44"}>
                         <option value="">Semua</option>
-                        {(session.role === "admin" ? ekskulList : session.role === "pelatih" ? [...new Set([...caborDiampu, ...all.map((s) => s.ekskul)])] : [...new Set(all.map((s) => s.ekskul))]).map((e) => <option key={e} value={e}>{e}</option>)}
+                        {(session.role === "admin" ? ekskulList : session.role === "pelatih" ? [...new Set([...caborDiampu, ...activeAll.map((s) => s.ekskul)])] : [...new Set(activeAll.map((s) => s.ekskul))]).map((e) => <option key={e} value={e}>{e}</option>)}
                       </select>
                     </label>
                     <label className="block">
@@ -535,7 +564,7 @@ export function Dashboard({
               </section>
             ) : view === "absensi" ? (
               session.role === "pelatih" ? (
-                <AbsenMuridSection key={tanggal} students={all} attMap={attMap} tanggal={tanggal} onChangeTanggal={(t) => { if (/^\d{4}-\d{2}-\d{2}$/.test(t)) go({ tanggal: t }); }} />
+                <AbsenMuridSection key={tanggal} students={activeAll} attMap={attMap} tanggal={tanggal} onChangeTanggal={(t) => { if (/^\d{4}-\d{2}-\d{2}$/.test(t)) go({ tanggal: t }); }} />
               ) : (
               <section className="anim-fade-up rounded-2xl border border-[var(--card-border)] bg-[var(--card)] p-5 shadow-sm">
                 <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
@@ -625,15 +654,15 @@ export function Dashboard({
             ) : view === "pelatih" ? (
               <PelatihSection coaches={coaches} ekskulList={ekskulList} isAdmin={session.role === "admin"} />
             ) : view === "ekskul" ? (
-              <EkskulSection students={all} monthLabel={monthLabel} ekskulList={ekskulList} ekskulPelatih={settings.ekskulPelatih} coachOptions={coaches.map((c) => c.nama)} isAdmin={session.role === "admin"} />
+              <EkskulSection students={activeAll} monthLabel={monthLabel} ekskulList={ekskulList} ekskulPelatih={settings.ekskulPelatih} coachOptions={coaches.map((c) => c.nama)} isAdmin={session.role === "admin"} />
             ) : view === "perkembangan" ? (
-              <PerkembanganSection students={all} penilaian={penilaian} ekskulList={session.role === "admin" ? ekskulList : caborDiampu} />
+              <PerkembanganSection students={activeAll} penilaian={penilaian} ekskulList={session.role === "admin" ? ekskulList : caborDiampu} />
             ) : view === "raport" ? (
-              <RaportSection students={all} penilaian={penilaian} attendance={homeAttendance} settings={settings} />
+              <RaportSection students={activeAll} penilaian={penilaian} attendance={homeAttendance} settings={settings} />
             ) : view === "sertifikat" ? (
               <SertifikatSection recap={recap} month={month} monthLabel={monthLabel} settings={settings} onChangeMonth={(m) => { if (/^\d{4}-\d{2}$/.test(m)) go({ month: m }); }} />
             ) : view === "spp" ? (
-              <SppSection spp={spp} students={all} month={month} namaSekolah={settings.namaSekolah} />
+              <SppSection spp={spp} students={activeAll} allStudents={all} month={month} namaSekolah={settings.namaSekolah} />
             ) : view === "pengaturan" ? (
               <PengaturanSection settings={settings} />
             ) : view === "spreadsheet" && session.role === "admin" ? (
@@ -659,6 +688,14 @@ export function Dashboard({
                       </button>
                     ))}
                     {session.role === "admin" ? <AddEkskulButton pill coachOptions={coaches.map((c) => c.nama)} /> : null}
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[var(--card-border)] pt-3">
+                    <span className="mr-2 text-sm font-medium text-[var(--card-muted)]">Status Siswa:</span>
+                    {([["aktif", "Aktif"], ["nonaktif", "Nonaktif"], ["semua", "Semua"]] as const).map(([v, l]) => (
+                      <button key={v} onClick={() => setStatusFilter(v)} className={`press rounded-full px-3 py-1.5 text-sm font-medium ${statusFilter === v ? "bg-orange-500/100 text-white shadow-[0_6px_14px_-6px_rgba(249,115,22,0.7)]" : "bg-[var(--card-soft)] text-[var(--card-muted)] hover:bg-[var(--shell-hover)]"}`}>
+                        {l}
+                      </button>
+                    ))}
                   </div>
                 </div>
 
@@ -699,6 +736,12 @@ export function Dashboard({
                         </Field>
                         <Field label="No. HP/WA"><input name="hp" defaultValue={editing?.hp || ""} className={inp} placeholder="08..." /></Field>
                         <Field label="Keterangan"><input name="keterangan" defaultValue={editing?.keterangan || ""} className={inp} placeholder="Opsional" /></Field>
+                        <Field label="Status siswa">
+                          <select name="aktif" defaultValue={editing ? String(editing.aktif !== false) : "true"} className={inp}>
+                            <option value="true">Aktif</option>
+                            <option value="false">Nonaktif</option>
+                          </select>
+                        </Field>
                         {state?.error ? <p className="text-sm text-red-600">{state.error}</p> : null}
                         <div className="flex gap-2 pt-1">
                           <button type="submit" disabled={pending} className="press rounded-lg bg-orange-500/100 px-4 py-2 text-sm font-medium text-white hover:bg-orange-600 hover:shadow-[0_8px_20px_-8px_rgba(249,115,22,0.7)] disabled:opacity-60">
@@ -715,7 +758,7 @@ export function Dashboard({
                   <div className="no-print mb-4 flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <h2 className="text-base font-semibold text-[var(--card-fg)]">Daftar Siswa{filter ? ` — ${filter}` : ""}</h2>
-                      <p className="text-xs text-[var(--card-muted)]">{rows.length} data ditampilkan</p>
+                      <p className="text-xs text-[var(--card-muted)]">{rows.filter((r) => statusFilter === "semua" ? true : statusFilter === "aktif" ? r.aktif !== false : r.aktif === false).length} data ditampilkan</p>
                     </div>
                     <div className="flex gap-2">
                       <SearchInput value={q} onSearch={(val) => go({ q: val })} />
@@ -723,25 +766,26 @@ export function Dashboard({
                     </div>
                   </div>
                     <div className="overflow-x-auto">
-                      <table className="w-full min-w-[760px] text-left text-sm">
+                      <table className="w-full min-w-[820px] text-left text-sm">
                         <thead className="border-b border-[var(--card-border)] bg-[var(--card-soft)] text-xs uppercase tracking-wide text-[var(--card-muted)]">
                           <tr>
-                            {["No","Nama","Kelas","L/P","Ekskul","Pelatih","HP/WA","Ket.","Aksi"].map((h) => (
+                            {["No","Nama","Kelas","L/P","Ekskul","Pelatih","Status","HP/WA","Ket.","Aksi"].map((h) => (
                               <th key={h} className={`px-3 py-2 ${h === "Aksi" ? "no-print" : ""}`}>{h}</th>
                             ))}
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-[var(--card-border)]">
-                          {rows.length === 0 ? (
-                            <tr><td colSpan={9} className="px-3 py-10 text-center text-[var(--card-muted)]">Belum ada data.</td></tr>
-                          ) : rows.map((r, i) => (
-                            <tr key={r._id} className="hover:bg-[var(--card-soft)]/70">
+                          {(() => { const shown = rows.filter((r) => statusFilter === "semua" ? true : statusFilter === "aktif" ? r.aktif !== false : r.aktif === false); return shown.length === 0 ? (
+                            <tr><td colSpan={10} className="px-3 py-10 text-center text-[var(--card-muted)]">Belum ada data.</td></tr>
+                          ) : shown.map((r, i) => (
+                            <tr key={r._id} className={`hover:bg-[var(--card-soft)]/70 ${r.aktif === false ? "opacity-60" : ""}`}>
                               <td className="px-3 py-2 text-[var(--card-muted)]">{i + 1}</td>
                               <td className="px-3 py-2 font-medium text-[var(--card-fg)]">{r.nama}</td>
                               <td className="px-3 py-2">{r.kelas}</td>
                               <td className="px-3 py-2">{r.jk}</td>
                               <td className="px-3 py-2"><span className="rounded-full bg-orange-500/15 px-2 py-0.5 text-xs font-medium text-orange-500 ring-1 ring-orange-500/30">{r.ekskul}</span></td>
                               <td className="px-3 py-2">{r.pelatih}</td>
+                              <td className="px-3 py-2"><span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${r.aktif === false ? "bg-red-500/10 text-red-500 ring-1 ring-red-500/20" : "bg-green-500/10 text-green-600 ring-1 ring-green-500/20"}`}>{r.aktif === false ? "Nonaktif" : "Aktif"}</span></td>
                               <td className="px-3 py-2">{r.hp}</td>
                               <td className="px-3 py-2">{r.keterangan}</td>
                               <td className="no-print px-3 py-2">
@@ -754,7 +798,7 @@ export function Dashboard({
                                 </div>
                               </td>
                             </tr>
-                          ))}
+                          )); })()}
                         </tbody>
                       </table>
                     </div>

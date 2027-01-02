@@ -1,12 +1,12 @@
 import { EKSKUL, type Student, type Attendance, type CoachAttendance, type Spp, type Materi, type Penilaian } from "./data";
 
 export const demoStudents: Student[] = [
-  { _id: "d1", nama: "Ahmad Fauzan", kelas: "4A", jk: "L", ekskul: "Sepak Bola", pelatih: "Pak Budi", jadwal: "Sabtu, 15.00-17.00", hp: "081234567801", keterangan: "" },
-  { _id: "d2", nama: "Siti Nurhaliza", kelas: "4B", jk: "P", ekskul: "Renang", pelatih: "Bu Sari", jadwal: "Jumat, 15.00-16.30", hp: "081234567802", keterangan: "" },
-  { _id: "d3", nama: "Rizky Pratama", kelas: "5A", jk: "L", ekskul: "Karate", pelatih: "Pak Dedi", jadwal: "Rabu, 15.30-17.00", hp: "081234567803", keterangan: "" },
-  { _id: "d4", nama: "Dewi Lestari", kelas: "3B", jk: "P", ekskul: "Tari", pelatih: "Bu Rina", jadwal: "Kamis, 14.00-15.30", hp: "081234567804", keterangan: "" },
-  { _id: "d5", nama: "Bagas Saputra", kelas: "5B", jk: "L", ekskul: "OSN", pelatih: "Pak Andi", jadwal: "Selasa, 14.00-15.30", hp: "081234567805", keterangan: "" },
-  { _id: "d6", nama: "Nabila Putri", kelas: "4A", jk: "P", ekskul: "Renang", pelatih: "Bu Sari", jadwal: "Jumat, 15.00-16.30", hp: "081234567806", keterangan: "" },
+  { _id: "d1", nama: "Ahmad Fauzan", kelas: "4A", jk: "L", ekskul: "Sepak Bola", pelatih: "Pak Budi", jadwal: "Sabtu, 15.00-17.00", hp: "081234567801", keterangan: "", aktif: true },
+  { _id: "d2", nama: "Siti Nurhaliza", kelas: "4B", jk: "P", ekskul: "Renang", pelatih: "Bu Sari", jadwal: "Jumat, 15.00-16.30", hp: "081234567802", keterangan: "", aktif: true },
+  { _id: "d3", nama: "Rizky Pratama", kelas: "5A", jk: "L", ekskul: "Karate", pelatih: "Pak Dedi", jadwal: "Rabu, 15.30-17.00", hp: "081234567803", keterangan: "", aktif: true },
+  { _id: "d4", nama: "Dewi Lestari", kelas: "3B", jk: "P", ekskul: "Tari", pelatih: "Bu Rina", jadwal: "Kamis, 14.00-15.30", hp: "081234567804", keterangan: "", aktif: true },
+  { _id: "d5", nama: "Bagas Saputra", kelas: "5B", jk: "L", ekskul: "OSN", pelatih: "Pak Andi", jadwal: "Selasa, 14.00-15.30", hp: "081234567805", keterangan: "", aktif: true },
+  { _id: "d6", nama: "Nabila Putri", kelas: "4A", jk: "P", ekskul: "Renang", pelatih: "Bu Sari", jadwal: "Jumat, 15.00-16.30", hp: "081234567806", keterangan: "", aktif: true },
 ];
 
 function iso(d: Date) { return d.toISOString().slice(0, 10); }

@@ -85,6 +85,7 @@ export function docToSheetRow(tab: string, d: Record<string, unknown>, today: st
   out._id = s("_id");
   if (tab === "Siswa") {
     for (const k of ["nama", "kelas", "jk", "ekskul", "pelatih", "hp", "keterangan"]) out[k] = s(k);
+    out.aktif = d.aktif === false ? "FALSE" : "TRUE";
   } else if (tab === "Jadwal") {
     for (const k of ["ekskul", "pelatih", "hari", "jam", "keterangan"]) out[k] = s(k);
   } else if (tab === "Materi") {
@@ -153,6 +154,7 @@ export async function setupSpreadsheetTabs(spreadsheetIdRaw: string): Promise<{ 
 
   const dropdownFor = (tab: string, key: string): string[] | null => {
     if (key === "jk") return ["L", "P"];
+    if (key === "aktif" && tab === "Siswa") return ["TRUE", "FALSE"];
     if (key === "hari") return [...HARI];
     if (key === "ekskul") return ekskulList;
     if (key === "pelatih" && (tab === "Siswa" || tab === "Jadwal" || tab === "Materi")) return pelatihOptions;
@@ -484,9 +486,11 @@ export async function runSheetsSync(opts?: { source?: string }): Promise<{ ok: b
         if (!id) {
           try {
             if (tab === "Siswa") {
+              const aktifRaw = String(data.aktif ?? "TRUE").trim().toUpperCase();
+              const aktif = !(aktifRaw === "FALSE" || aktifRaw === "0" || aktifRaw === "TIDAK" || aktifRaw === "NO" || aktifRaw === "NONAKTIF");
               const res = await saveStudentDb(db, {
                 nama: data.nama, kelas: data.kelas, jk: data.jk || "L", ekskul: data.ekskul,
-                pelatih: data.pelatih, hp: data.hp, keterangan: data.keterangan,
+                pelatih: data.pelatih, hp: data.hp, keterangan: data.keterangan, aktif,
               });
               if (!res.ok) throw new Error(res.error);
               outcomes[tab].set(rowNum, { mongoId: res.id, fromSheetChange: true });
@@ -571,7 +575,12 @@ export async function runSheetsSync(opts?: { source?: string }): Promise<{ ok: b
           const tm = merged.toMongo;
 
           if (tab === "Siswa" && Object.keys(tm).length) {
-            r = await saveStudentDb(db, { id, ...tm });
+            const patch: Record<string, unknown> = { id, ...tm };
+            if (tm.aktif !== undefined) {
+              const v = String(tm.aktif).trim().toUpperCase();
+              patch.aktif = !(v === "FALSE" || v === "0" || v === "TIDAK" || v === "NO" || v === "NONAKTIF");
+            }
+            r = await saveStudentDb(db, patch);
           } else if (tab === "Jadwal" && Object.keys(tm).length) {
             r = await saveJadwalDb(db, { id, ...tm });
           } else if (tab === "Materi" && Object.keys(tm).length) {

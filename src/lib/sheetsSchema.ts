@@ -22,6 +22,7 @@ export const TAB_SPECS: Record<string, TabSpec> = {
       { key: "pelatih", kind: "editable" },
       { key: "hp", kind: "editable" },
       { key: "keterangan", kind: "editable" },
+      { key: "aktif", kind: "editable" },
       ...tailCols,
     ],
   },

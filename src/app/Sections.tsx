@@ -11,13 +11,13 @@ import { Award, Banknote, CalendarDays, ChevronDown, CircleAlert, ClipboardList,
 
 export type RecapRow = Student & { H: number; I: number; S: number; A: number; total: number; persen: number };
 
-const inp = "w-full rounded-lg border border-[var(--card-border)] px-3 py-2 text-sm outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20";
-const btn = "press rounded-lg bg-orange-500 px-4 py-2 text-sm font-medium text-white hover:bg-orange-600 hover:shadow-[0_8px_20px_-8px_rgba(249,115,22,0.7)] disabled:opacity-60";
+export const inp = "w-full rounded-lg border border-[var(--card-border)] px-3 py-2 text-sm outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20";
+export const btn = "press rounded-lg bg-orange-500 px-4 py-2 text-sm font-medium text-white hover:bg-orange-600 hover:shadow-[0_8px_20px_-8px_rgba(249,115,22,0.7)] disabled:opacity-60";
 
-function Field({ label, children }: { label: React.ReactNode; children: React.ReactNode }) {
+export function Field({ label, children }: { label: React.ReactNode; children: React.ReactNode }) {
   return <label className="block"><span className="mb-1 block text-sm text-[var(--card-muted)]">{label}</span>{children}</label>;
 }
-function SectionHead({ title, subtitle }: { title: string; subtitle: string }) {
+export function SectionHead({ title, subtitle }: { title: string; subtitle: string }) {
   return (
     <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
       <div>
@@ -28,7 +28,7 @@ function SectionHead({ title, subtitle }: { title: string; subtitle: string }) {
     </div>
   );
 }
-function MiniStat({ label, value, note, icon: Icon }: { label: string; value: string; note: string; icon: typeof Users }) {
+export function MiniStat({ label, value, note, icon: Icon }: { label: string; value: string; note: string; icon: typeof Users }) {
   return (
     <div className="card-hover rounded-2xl border border-[var(--card-border)] bg-[var(--card)] p-5 shadow-sm">
       <div className="flex items-start justify-between gap-3">
@@ -42,7 +42,7 @@ function MiniStat({ label, value, note, icon: Icon }: { label: string; value: st
     </div>
   );
 }
-function predikat(persen: number) {
+export function predikat(persen: number) {
   return persen >= 90 ? "Sangat Baik" : persen >= 80 ? "Baik" : persen >= 70 ? "Cukup" : "Perlu Perhatian";
 }
 function waOpen(n: string, t: string) {
@@ -71,29 +71,51 @@ export function DeleteForm({ action, confirmText, children, className }: {
   );
 }
 
-export function AbsenMuridSection({ students, attMap, tanggal, onChangeTanggal }: { students: Student[]; attMap: Map<string, Attendance["status"]>; tanggal: string; onChangeTanggal: (t: string) => void }) {
-  const ekskuls = [...new Set(students.map((s) => s.ekskul).filter(Boolean))];
-  const [branch, setBranch] = useState(ekskuls[0] || "");
-  const [search, setSearch] = useState("");
-  const [openStatus, setOpenStatus] = useState<string | null>(null);
-  const [vals, setVals] = useState<Record<string, string>>(() =>
-    Object.fromEntries(students.map((s) => [s._id, attMap.get(s._id) || "H"]))
-  );
-  const [state, action, pending] = useActionState(saveAttendance, undefined);
-
+export function StatusSelect({ value, onChange, label }: { value: string; onChange: (v: string) => void; label: string }) {
+  const [open, setOpen] = useState(false);
   useEffect(() => {
-    if (!openStatus) return;
+    if (!open) return;
     const onPointerDown = (e: PointerEvent) => {
-      if (!(e.target as HTMLElement).closest("[data-status-menu]")) setOpenStatus(null);
+      if (!(e.target as HTMLElement).closest("[data-status-menu]")) setOpen(false);
     };
-    const onKeyDown = (e: KeyboardEvent) => { if (e.key === "Escape") setOpenStatus(null); };
+    const onKeyDown = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
     document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
     return () => {
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [openStatus]);
+  }, [open]);
+  return (
+    <div data-status-menu className="relative w-36">
+      <button type="button" aria-haspopup="listbox" aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className="press flex w-full items-center justify-between gap-2 rounded-lg border border-[var(--card-border)] bg-[var(--card)] px-3 py-2 text-sm text-[var(--card-fg)] hover:bg-[var(--card-soft)]">
+        <span>{STATUS_LABEL[value]}</span><ChevronDown className="h-4 w-4 shrink-0 text-[var(--card-muted)]" />
+      </button>
+      {open ? (
+        <div role="listbox" aria-label={label} className="absolute right-0 z-20 mt-1 w-36 rounded-xl border border-[var(--card-border)] bg-[var(--card)] p-1 shadow-lg">
+          {(["H", "I", "S", "A"] as const).map((k) => (
+            <button key={k} type="button" role="option" aria-selected={value === k}
+              onClick={() => { onChange(k); setOpen(false); }}
+              className={`press block w-full rounded-lg px-3 py-2 text-left text-sm ${value === k ? "bg-orange-500/10 font-semibold text-orange-500" : "text-[var(--card-fg)] hover:bg-[var(--card-soft)]"}`}>
+              {STATUS_LABEL[k]}
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export function AbsenMuridSection({ students, attMap, tanggal, onChangeTanggal }: { students: Student[]; attMap: Map<string, Attendance["status"]>; tanggal: string; onChangeTanggal: (t: string) => void }) {
+  const ekskuls = [...new Set(students.map((s) => s.ekskul).filter(Boolean))];
+  const [branch, setBranch] = useState(ekskuls[0] || "");
+  const [search, setSearch] = useState("");
+  const [vals, setVals] = useState<Record<string, string>>(() =>
+    Object.fromEntries(students.map((s) => [s._id, attMap.get(s._id) || "H"]))
+  );
+  const [state, action, pending] = useActionState(saveAttendance, undefined);
 
   const branchStudents = students.filter((s) => !branch || s.ekskul === branch);
   const list = branchStudents.filter((s) => !search || s.nama.toLowerCase().includes(search.toLowerCase()));
@@ -148,24 +170,7 @@ export function AbsenMuridSection({ students, attMap, tanggal, onChangeTanggal }
                     <div className="text-xs text-[var(--card-muted)]">{s.kelas}</div>
                   </td>
                   <td className="relative px-3 py-2">
-                    <div data-status-menu className="relative w-36">
-                      <button type="button" aria-haspopup="listbox" aria-expanded={openStatus === s._id}
-                        onClick={() => setOpenStatus(openStatus === s._id ? null : s._id)}
-                        className="press flex w-full items-center justify-between gap-2 rounded-lg border border-[var(--card-border)] bg-[var(--card)] px-3 py-2 text-sm text-[var(--card-fg)] hover:bg-[var(--card-soft)]">
-                        <span>{STATUS_LABEL[st]}</span><ChevronDown className="h-4 w-4 shrink-0 text-[var(--card-muted)]" />
-                      </button>
-                      {openStatus === s._id ? (
-                        <div role="listbox" aria-label={`Status ${s.nama}`} className="absolute right-0 z-20 mt-1 w-36 rounded-xl border border-[var(--card-border)] bg-[var(--card)] p-1 shadow-lg">
-                          {(["H", "I", "S", "A"] as const).map((k) => (
-                            <button key={k} type="button" role="option" aria-selected={st === k}
-                              onClick={() => { setVals((v) => ({ ...v, [s._id]: k })); setOpenStatus(null); }}
-                              className={`press block w-full rounded-lg px-3 py-2 text-left text-sm ${st === k ? "bg-orange-500/10 font-semibold text-orange-500" : "text-[var(--card-fg)] hover:bg-[var(--card-soft)]"}`}>
-                              {STATUS_LABEL[k]}
-                            </button>
-                          ))}
-                        </div>
-                      ) : null}
-                    </div>
+                    <StatusSelect value={st} label={`Status ${s.nama}`} onChange={(k) => setVals((v) => ({ ...v, [s._id]: k }))} />
                   </td>
                 </tr>
               );
@@ -1049,9 +1054,9 @@ function downloadDocumentHtml(innerHtml: string, name: string, landscape: boolea
   setTimeout(() => URL.revokeObjectURL(a.href), 3000);
 }
 
-type PrintBatch = { nodes: ReactNode[]; mode: "print" | "download"; name: string };
+export type PrintBatch = { nodes: ReactNode[]; mode: "print" | "download"; name: string };
 
-function SheetPrintHost({ batch, onDone }: { batch: PrintBatch | null; onDone: () => void }) {
+export function SheetPrintHost({ batch, onDone }: { batch: PrintBatch | null; onDone: () => void }) {
   useEffect(() => {
     if (!batch) return;
     const el = document.getElementById("sheetprint");
@@ -1486,7 +1491,7 @@ function SppPayPanel({ t, today, onClose }: { t: Spp; today: string; onClose: ()
   );
 }
 
-export function SppSection({ spp, students, month, namaSekolah }: { spp: Spp[]; students: Student[]; month: string; namaSekolah: string }) {
+export function SppSection({ spp, students, allStudents, month, namaSekolah }: { spp: Spp[]; students: Student[]; allStudents: Student[]; month: string; namaSekolah: string }) {
   const today = todayLocal();
   const [pf, setPf] = useState(month);
   const [payId, setPayId] = useState("");
@@ -1528,7 +1533,7 @@ export function SppSection({ spp, students, month, namaSekolah }: { spp: Spp[]; 
     return `Yth. Bapak/Ibu orang tua/wali dari ${t.nama},\n\nMengingatkan SPP ${namaSekolah} bulan ${pl(t.bulan)}:\n- Tagihan: ${rp(t.nominal)}\n- Sudah dibayar: ${rp(t.dibayar)}\n- Sisa: ${rp(s.sisa)}\n- Jatuh tempo: ${fdt(t.tempo)}\n\nMohon konfirmasi jika sudah membayar. Terima kasih.\n${namaSekolah}`;
   }
   function openSppWA(t: Spp) {
-    const stu = students.find((s) => s._id === t.siswaId);
+    const stu = (allStudents.find((s) => s._id === t.siswaId) || students.find((s) => s._id === t.siswaId));
     const n = waNum(stu?.hp);
     if (!n) { setWaError(`Nomor HP orang tua/wali ${t.nama} belum diisi atau tidak valid. Lengkapi di menu Daftar Siswa.`); return; }
     setWaError("");

@@ -3,7 +3,8 @@ import { io } from "next/cache";
 import { redirect } from "next/navigation";
 import { coachCabor, mAdd, todayLocal, monthEndLocal, daysAgoLocal, type Spp, type Jadwal, type Materi, type Penilaian } from "@/lib/data";
 import { getSession } from "@/lib/auth";
-import { getStudents, getAttendanceForMonths, getCoachAttendanceForMonths, getCoaches, getJadwal, getSpp, getSettings, getMateri, getPenilaian, getInformasi, getSheetSyncSummary, scopeStudents, scopeAttendance, type CoachInfo } from "@/lib/store";
+import { getStudents, getAttendanceForMonths, getCoachAttendanceForMonths, getCoaches, getJadwal, getSpp, getSettings, getMateri, getPenilaian, getInformasi, getSheetSyncSummary, getPjokData, getPjokTeachers, scopeStudents, scopeAttendance, type CoachInfo } from "@/lib/store";
+import { ALL_VIEWS, canView } from "@/lib/permissions";
 import { serviceAccountEmail } from "@/lib/sheetsApi";
 import { Dashboard } from "./Dashboard";
 import { logout } from "./logout/actions";
@@ -17,7 +18,7 @@ function monthsBetween(from: string, to: string) {
   return [...out].sort();
 }
 
-const VIEWS = ["absensi", "siswa", "jadwal", "jadwal-latihan", "pelatih", "ekskul", "perkembangan", "raport", "sertifikat", "spp", "pengaturan", "absen-saya", "materi", "penilaian", "spreadsheet", "informasi"];
+const VIEWS: readonly string[] = ALL_VIEWS;
 
 async function Content({
   searchParams,
@@ -43,14 +44,15 @@ async function Content({
 
   const [{ rows: allStudents }, settings] = await Promise.all([getStudents(), getSettings()]);
   const scoped = scopeStudents(allStudents, session);
-  const allowedIds = new Set(scoped.map((s) => s._id));
+  const scopedActive = scoped.filter((s) => s.aktif !== false);
+  const activeIds = new Set(scopedActive.map((s) => s._id));
   const filter = settings.ekskul.includes(sp.ekskul || "") ? (sp.ekskul as string) : "";
 
   // include months covering selected dashboard range and selected input date
   const rangeStart = range === "today" ? todayIso : range === "7" ? daysAgoLocal(6) : range === "30" ? daysAgoLocal(29) : monthStart;
   const months = monthsBetween([from, monthStart, rangeStart, tanggal].sort()[0], [to, monthEnd, todayIso, tanggal].sort().slice(-1)[0]);
   const { rows: allAttendance } = await getAttendanceForMonths(months);
-  const homeAttendance = scopeAttendance(allAttendance, allowedIds);
+  const homeAttendance = scopeAttendance(allAttendance, activeIds);
   const scopedAttendance = homeAttendance.filter((a) => !filter || a.ekskul === filter);
   const attendanceMonth = scopedAttendance.filter((a) => a.tanggal.slice(0, 7) === month);
   const attendance = homeAttendance.filter((a) => a.tanggal === tanggal);
@@ -69,7 +71,7 @@ async function Content({
 
   const canSeeMateriNilai = session.role === "admin" || session.role === "pelatih";
   const [coachesData, sppData, materiData, penilaianData, informasiData] = await Promise.all([
-    session.role === "admin" ? getCoaches(allStudents, allJadwal, settings.ekskulPelatih) : Promise.resolve({ rows: [] as CoachInfo[] }),
+    session.role === "admin" ? getCoaches(allStudents.filter((s) => s.aktif !== false), allJadwal, settings.ekskulPelatih) : Promise.resolve({ rows: [] as CoachInfo[] }),
     session.role === "admin" ? getSpp() : Promise.resolve({ rows: [] as Spp[] }),
     canSeeMateriNilai ? getMateri() : Promise.resolve({ rows: [] as Materi[] }),
     canSeeMateriNilai ? getPenilaian() : Promise.resolve({ rows: [] as Penilaian[] }),
@@ -77,18 +79,18 @@ async function Content({
   ]);
   const caborDiampu = session.role === "admin" ? settings.ekskul : coachCabor(coachName, allJadwal, allStudents, settings.ekskulPelatih);
   const materiRows = session.role === "admin" ? materiData.rows : materiData.rows.filter((m) => caborDiampu.includes(m.ekskul));
-  const penilaianRows = session.role === "admin" ? penilaianData.rows : penilaianData.rows.filter((p) => allowedIds.has(p.siswaId));
+  const penilaianRows = penilaianData.rows.filter((p) => activeIds.has(p.siswaId));
 
   const rows = scoped.filter((s) => (!filter || s.ekskul === filter) && (!q || s.nama.toLowerCase().includes(q.toLowerCase())));
-  const pelatih = new Set(scoped.map((r) => r.pelatih).filter(Boolean)).size;
+  const activeForStats = scopedActive.filter((s) => !filter || s.ekskul === filter);
+  const pelatih = new Set(activeForStats.map((r) => r.pelatih).filter(Boolean)).size;
 
-  // role guards for view
-  const allowed = session.role === "admin" ? ["home", ...VIEWS]
-    : session.role === "pelatih" ? ["home", "absensi", "jadwal", "jadwal-latihan", "perkembangan", "absen-saya", "materi", "penilaian", "raport", "informasi"]
-      : ["home", "jadwal", "jadwal-latihan", "informasi"];
-  const safeView = allowed.includes(view) ? view : "home";
+  // role guards for view (frontend routing & permission map)
+  const safeView = canView(session.role, view) ? view : "home";
 
   const sheetSyncSummary = session.role === "admin" && settings.spreadsheetId ? await getSheetSyncSummary(settings.spreadsheetId) : null;
+  const pjokData = session.role === "guru_pjok" ? await getPjokData(months) : null;
+  const pjokTeachers = session.role === "admin" ? await getPjokTeachers() : [];
 
   return (
     <Dashboard
@@ -125,6 +127,8 @@ async function Content({
       sheetSyncSummary={sheetSyncSummary}
       serviceAccountEmail={serviceAccountEmail()}
       sheetSecretConfigured={Boolean(process.env.SHEETS_SYNC_SECRET)}
+      pjokData={pjokData}
+      pjokTeachers={pjokTeachers}
     />
   );
 }

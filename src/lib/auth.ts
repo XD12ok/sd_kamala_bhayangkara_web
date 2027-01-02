@@ -27,7 +27,7 @@ function decode(v: string): Session | null {
     if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
     const o = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
     if (!o || typeof o.username !== "string" || typeof o.role !== "string" || typeof o.name !== "string") return null;
-    if (!["admin", "pelatih", "murid"].includes(o.role)) return null;
+    if (!["admin", "pelatih", "murid", "guru_pjok"].includes(o.role)) return null;
     return {
       username: o.username,
       role: o.role,
@@ -49,7 +49,7 @@ export async function verifyLogin(username: string, password: string): Promise<S
     const db = await getDb();
     if (db) {
       const u = await db.collection<UserDoc>("users").findOne({ username });
-      if (u && verifyPassword(password, u.passwordHash)) {
+      if (u && u.aktif !== false && verifyPassword(password, u.passwordHash)) {
         return { username: u.username, role: u.role, name: u.name, coachName: u.coachName, studentIds: u.studentIds };
       }
       return null;
@@ -63,6 +63,7 @@ export async function verifyLogin(username: string, password: string): Promise<S
     admin: { password: "admin123", session: { username: "admin", role: "admin", name: "Admin" } },
     pelatih: { password: "pelatih123", session: { username: "pelatih", role: "pelatih", name: "Pak Budi", coachName: "Pak Budi" } },
     murid: { password: "murid123", session: { username: "murid", role: "murid", name: "Ahmad Fauzan", studentIds: ["d1"] } },
+    gurupjok: { password: "gurupjok123", session: { username: "gurupjok", role: "guru_pjok", name: "Guru PJOK" } },
   };
   const d = demo[username];
   if (d && d.password === password) return d.session;
@@ -71,6 +72,17 @@ export async function verifyLogin(username: string, password: string): Promise<S
 
 export async function getSession(): Promise<Session | null> {
   const value = (await cookies()).get(COOKIE)?.value;
-  if (!value) return null;
-  return decode(value);
+  const session = value ? decode(value) : null;
+  if (!session) return null;
+  // Akun yang dinonaktifkan admin langsung kehilangan akses meski cookie masih aktif.
+  try {
+    const db = await getDb();
+    if (!db) return demoMode ? session : null;
+    const u = await db.collection<UserDoc>("users").findOne({ username: session.username });
+    if (u && (u.aktif === false || u.role !== session.role)) return null;
+    if (!u && !demoMode) return null;
+  } catch {
+    if (!demoMode) return null; // production: fail-closed bila DB gagal dicek
+  }
+  return session;
 }

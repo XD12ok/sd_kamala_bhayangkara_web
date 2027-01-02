@@ -20,7 +20,7 @@ Aplikasi absensi, jadwal, penilaian, rapor, dan sertifikat ekstrakurikuler (Next
 
 3. Pastikan aplikasi diakses lewat **HTTPS** (cookie sesi lebih aman) dan `MONGODB_URI` terjangkau dari server.
 
-Pada `NODE_ENV=production`, akun demo dan data demo dinonaktifkan; semua akun/login harus berasal dari MongoDB. Sinkroniset Google Sheets dapat dipicu via `POST /api/sync/sheets` dengan header `Authorization: Bearer <SHEETS_SYNC_SECRET>`.
+Pada `NODE_ENV=production`, akun demo dan data demo dinonaktifkan; semua akun/login harus berasal dari MongoDB. Akun **Guru PJOK** (`role: "guru_pjok"`) dibuat/dikelola Super Admin lewat menu **Master Data → Akun Guru PJOK**; role ini hanya mengakses modul PJOK & Siswa Berprestasi (dibatasi di frontend dan server action). Sinkroniset Google Sheets dapat dipicu via `POST /api/sync/sheets` dengan header `Authorization: Bearer <SHEETS_SYNC_SECRET>`.
 
 ## Development
 

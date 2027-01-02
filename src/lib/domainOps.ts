@@ -122,12 +122,13 @@ export async function saveStudentDb(db: Db, input: Record<string, unknown>): Pro
 
   const nama = pick("nama"), kelas = pick("kelas"), ekskul = pick("ekskul");
   const pelatih = pick("pelatih"), hp = pick("hp"), keterangan = pick("keterangan");
+  const aktif = input.aktif !== undefined ? (input.aktif === false || str(input.aktif) === "false" ? false : true) : (existing?.aktif !== false);
 
   if (!nama) return err("Nama wajib diisi.");
   if (!(await validEkskul(db, ekskul))) return err("Pilih cabang ekskul.");
   if (pelatih && !(await isRegisteredCoach(db, pelatih))) return err("Pilih pelatih yang terdaftar.");
 
-  const doc = { nama, kelas, jk, ekskul, pelatih, hp, keterangan, updatedAt: new Date() };
+  const doc = { nama, kelas, jk, ekskul, pelatih, hp, keterangan, aktif, updatedAt: new Date() };
   if (id) {
     await db.collection("students").updateOne(idFilter(id), { $set: doc, $unset: { jadwal: "" } });
     return { ok: true, id };

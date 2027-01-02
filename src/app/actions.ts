@@ -133,6 +133,7 @@ export async function saveStudent(_prev?: ActionState, form?: FormData): Promise
   const r = await saveStudentDb(db, {
     id: form?.get("id"), nama: form?.get("nama"), kelas: form?.get("kelas"), jk: form?.get("jk") ?? "L",
     ekskul: form?.get("ekskul"), pelatih: form?.get("pelatih"), hp: form?.get("hp"), keterangan: form?.get("keterangan"),
+    aktif: form?.get("aktif") !== "false",
   });
   if (!r.ok) return err(r.error || "Gagal menyimpan siswa.");
   revalidatePath("/");
@@ -245,6 +246,63 @@ export async function deleteCoach(_prev?: ActionState, form?: FormData): Promise
   return { ok: true };
 }
 
+export async function savePjokTeacher(_prev?: ActionState, form?: FormData): Promise<ActionState> {
+  const session = await getSession();
+  if (!session || session.role !== "admin") return err("Akses ditolak.");
+  const db = await getDb();
+  if (!db) return err("Database belum dikonfigurasi (MONGODB_URI).");
+
+  const username = String(form?.get("username") || "").trim().toLowerCase();
+  const nama = String(form?.get("nama") || "").trim();
+  const password = String(form?.get("password") || "");
+  const hp = String(form?.get("hp") || "").trim();
+  const aktif = form?.get("aktif") !== "false";
+  if (!nama || !username) return err("Nama dan username wajib diisi.");
+  if (!/^[a-z0-9._-]+$/.test(username)) return err("Username hanya huruf kecil, angka, titik, atau garis.");
+
+  const existing = await db.collection("users").findOne({ username, role: "guru_pjok" });
+  if (!existing) {
+    if (await db.collection("users").findOne({ username })) return err("Username sudah dipakai.");
+    if (password.length < 6) return err("Password minimal 6 karakter.");
+    await db.collection("users").insertOne({ username, passwordHash: hashPassword(password), role: "guru_pjok", name: nama, hp, aktif, createdAt: new Date() });
+  } else {
+    const doc: Record<string, unknown> = { name: nama, hp, aktif };
+    if (password) {
+      if (password.length < 6) return err("Password minimal 6 karakter.");
+      doc.passwordHash = hashPassword(password);
+    }
+    await db.collection("users").updateOne({ _id: existing._id }, { $set: doc });
+  }
+  revalidatePath("/");
+  return { ok: true };
+}
+
+export async function setPjokTeacherAktif(_prev?: ActionState, form?: FormData): Promise<ActionState> {
+  const session = await getSession();
+  if (!session || session.role !== "admin") return err("Akses ditolak.");
+  const db = await getDb();
+  if (!db) return err("Database belum dikonfigurasi (MONGODB_URI).");
+  const username = String(form?.get("username") || "").trim().toLowerCase();
+  const aktif = String(form?.get("aktif") || "") === "true";
+  if (!username) return err("Username kosong.");
+  const r = await db.collection("users").updateOne({ username, role: "guru_pjok" }, { $set: { aktif } });
+  if (!r.matchedCount) return err("Akun Guru PJOK tidak ditemukan.");
+  revalidatePath("/");
+  return { ok: true };
+}
+
+export async function deletePjokTeacher(_prev?: ActionState, form?: FormData): Promise<ActionState> {
+  const session = await getSession();
+  if (!session || session.role !== "admin") return err("Akses ditolak.");
+  const db = await getDb();
+  if (!db) return err("Database belum dikonfigurasi (MONGODB_URI).");
+  const username = String(form?.get("username") || "").trim().toLowerCase();
+  if (!username) return err("Username kosong.");
+  await db.collection("users").deleteOne({ username, role: "guru_pjok" });
+  revalidatePath("/");
+  return { ok: true };
+}
+
 export async function deleteStudent(_prev?: ActionState, form?: FormData): Promise<ActionState> {
   const session = await getSession();
   if (!session || session.role !== "admin") return err("Akses ditolak.");
@@ -340,7 +398,7 @@ export async function buatTagihanBulanan(_prev?: ActionState, form?: FormData): 
   }
 
   const [students, existing] = await Promise.all([
-    db.collection("students").find().toArray(),
+    db.collection("students").find({ $or: [{ aktif: { $ne: false } }, { aktif: { $exists: false } }] }).toArray(),
     db.collection("spp").find({ bulan }, { projection: { siswaId: 1 } }).toArray(),
   ]);
   const have = new Set(existing.map((e) => String(e.siswaId)));
